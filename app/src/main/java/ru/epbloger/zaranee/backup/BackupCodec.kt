@@ -2,6 +2,7 @@ package ru.epbloger.zaranee.backup
 
 import android.util.AtomicFile
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Required
 import kotlinx.serialization.json.Json
 import ru.epbloger.zaranee.data.*
 import java.io.File
@@ -10,7 +11,7 @@ import java.security.MessageDigest
 import java.time.LocalDate
 
 @Serializable
-data class BackupSnapshot(val tasks:List<Task> = emptyList(),val completions:List<Completion> = emptyList(),val assets:List<Asset> = emptyList(),val readings:List<Reading> = emptyList()){
+data class BackupSnapshot(@Required val tasks:List<Task> = emptyList(),@Required val completions:List<Completion> = emptyList(),@Required val assets:List<Asset> = emptyList(),@Required val readings:List<Reading> = emptyList()){
     fun normalized()=copy(tasks=tasks.sortedBy{it.id},completions=completions.sortedBy{it.id},assets=assets.sortedBy{it.id},readings=readings.sortedBy{it.id})
 }
 @Serializable private data class Envelope(val version:Int,val sha256:String,val payload:String)
@@ -48,7 +49,7 @@ object BackupCodec {
         require(s.tasks.size<=100000&&s.assets.size<=100000&&s.completions.size<=500000&&s.readings.size<=500000)
         fun ids(values:List<String>){require(values.all{it.isNotBlank()&&it.length<=128}&&values.toSet().size==values.size)}
         fun date(value:String?){if(value!=null)require(LocalDate.parse(value).toString()==value)}
-        fun title(value:String){require(value.isNotBlank()&&value.length<=10000)}
+        fun title(value:String){require(value.isNotBlank()&&value.length<=200)}
         ids(s.tasks.map{it.id});ids(s.assets.map{it.id});ids(s.completions.map{it.id});ids(s.readings.map{it.id})
         val assetMap=s.assets.associateBy{it.id}
         val taskMap=s.tasks.associateBy{it.id}

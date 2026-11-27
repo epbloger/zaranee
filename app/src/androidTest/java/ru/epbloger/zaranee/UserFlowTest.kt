@@ -1,0 +1,48 @@
+package ru.epbloger.zaranee
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import ru.epbloger.zaranee.data.ZaraneeDb
+import ru.epbloger.zaranee.ui.ZaraneeApp
+
+@RunWith(AndroidJUnit4::class)
+class UserFlowTest{
+    @get:Rule val compose=createComposeRule()
+    private lateinit var db:ZaraneeDb
+    @Before fun setUp(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        context.getSharedPreferences("tutorial",0).edit().clear().commit()
+        db=Room.inMemoryDatabaseBuilder(context,ZaraneeDb::class.java).build()
+        compose.setContent{ZaraneeApp(db.tasks())}
+    }
+    @After fun close(){db.close()}
+    @Test fun guidedPracticeNeverPersistsDemoData(){
+        compose.onNodeWithText("Далее").performClick()
+        compose.onNodeWithText("Добавить дело").performClick()
+        compose.onNodeWithTag("task-title").performTextInput("Тренировочное дело")
+        compose.onNodeWithTag("task-save").performClick()
+        compose.onNodeWithTag("task-done").performClick()
+        compose.onNodeWithText("Начать").performClick()
+        compose.onNodeWithText("Мои дела").assertIsDisplayed()
+        val snapshot=runBlocking{db.tasks().snapshot()}
+        assertTrue(snapshot.tasks.isEmpty())
+        assertTrue(snapshot.completions.isEmpty())
+    }
+    @Test fun skipGuideAndCreateRealTask(){
+        compose.onNodeWithText("Пропустить").performClick()
+        compose.onNodeWithText("Добавить дело").performClick()
+        compose.onNodeWithTag("task-title").performTextInput("Проверить фильтр")
+        compose.onNodeWithTag("task-save").performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
+        compose.onNodeWithTag("task-done").performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==1}}
+        assertEquals("Проверить фильтр",runBlocking{db.tasks().snapshot().tasks.single().title})
+    }
+}

@@ -132,9 +132,9 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var warranty by rememberSaveable{mutableStateOf<String?>(null)}
     var picker by rememberSaveable{mutableIntStateOf(0)}
     val parsed=reading.toLongOrNull()
-    val valid=title.isNotBlank()&&(unit.isBlank()&&reading.isBlank()||unit.isNotBlank()&&parsed!=null&&parsed>=0)&&(bought==null||warranty==null||warranty!!>=bought!!)
+    val valid=title.isNotBlank()&&title.length<=200&&(unit.isBlank()&&reading.isBlank()||unit.isNotBlank()&&parsed!=null&&parsed>=0)&&(bought==null||warranty==null||warranty!!>=bought!!)
     AlertDialog(onDismissRequest=onClose,title={Text("Новая вещь")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        OutlinedTextField(title,{title=it},label={Text("Название")},singleLine=true)
+        OutlinedTextField(title,{title=it},label={Text("Название")},singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})
         OutlinedTextField(model,{model=it},label={Text("Модель (необязательно)")},singleLine=true)
         OutlinedButton(onClick={picker=1}){Text("Куплена: "+(bought?:"не указано"))}
         OutlinedButton(onClick={picker=2}){Text("Гарантия до: "+(warranty?:"не указано"))}

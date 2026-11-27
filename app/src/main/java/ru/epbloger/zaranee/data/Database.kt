@@ -33,7 +33,7 @@ abstract class TaskDao {
     @Query("SELECT * FROM assets ORDER BY archived,title") abstract fun assets():Flow<List<Asset>>
     @Query("SELECT * FROM assets WHERE id=:id") abstract suspend fun getAsset(id:String):Asset?
     @Insert protected abstract suspend fun insertAssetRow(asset:Asset)
-    @Transaction open suspend fun insertAsset(asset:Asset){require(asset.title.isNotBlank());require(asset.reading==null||asset.reading>=0);require((asset.counterUnit.isBlank())==(asset.reading==null));insertAssetRow(asset);asset.reading?.let{insertReading(Reading(assetId=asset.id,value=it,recordedAt=System.currentTimeMillis()))}}
+    @Transaction open suspend fun insertAsset(asset:Asset){require(asset.title.isNotBlank()&&asset.title.length<=200);require(asset.reading==null||asset.reading>=0);require((asset.counterUnit.isBlank())==(asset.reading==null));insertAssetRow(asset);asset.reading?.let{insertReading(Reading(assetId=asset.id,value=it,recordedAt=System.currentTimeMillis()))}}
     @Update abstract suspend fun updateAsset(asset:Asset)
     @Insert abstract suspend fun insertReading(reading:Reading)
     @Query("SELECT * FROM readings WHERE assetId=:id ORDER BY recordedAt DESC") abstract fun readings(id:String):Flow<List<Reading>>
@@ -74,7 +74,7 @@ abstract class TaskDao {
     @Query("SELECT * FROM tasks WHERE id=:id") abstract suspend fun get(id:String):Task?
     @Query("SELECT * FROM completions WHERE id=:id") abstract suspend fun getCompletion(id:String):Completion?
     @Insert protected abstract suspend fun insertTask(task:Task)
-    @Transaction open suspend fun insert(task:Task){require(task.title.isNotBlank()&&task.minutes in 1..1440);task.rule();validateLink(task);insertTask(task)}
+    @Transaction open suspend fun insert(task:Task){require(task.title.isNotBlank()&&task.title.length<=200&&task.minutes in 1..1440);task.rule();validateLink(task);insertTask(task)}
     private suspend fun validateLink(task:Task){
         val asset=task.assetId?.let{requireNotNull(getAsset(it))}
         if(task.counterStep!=null){require(asset?.reading!=null && task.counterBase!=null && task.counterStep>0 && task.counterBase>=0 && task.counterBase<=asset.reading);Math.addExact(task.counterBase,task.counterStep)}else require(task.counterBase==null)
@@ -101,7 +101,7 @@ abstract class TaskDao {
         deleteCompletion(c)
         return true
     }
-    @Transaction open suspend fun insertMany(tasks:List<Task>){for(t in tasks){require(t.title.isNotBlank()&&t.minutes in 1..1440);t.rule();validateLink(t);insertTask(t)}}
+    @Transaction open suspend fun insertMany(tasks:List<Task>){for(t in tasks){require(t.title.isNotBlank()&&t.title.length<=200&&t.minutes in 1..1440);t.rule();validateLink(t);insertTask(t)}}
     @Transaction open suspend fun setPaused(id:String,expectedRevision:Long,paused:Boolean):Boolean{
         val t=get(id)?:return false
         if(t.deleted||t.closed||t.revision!=expectedRevision)return false
@@ -128,7 +128,7 @@ abstract class TaskDao {
     @Transaction open suspend fun edit(task:Task, expectedRevision:Long):Boolean {
         val old=get(task.id) ?: return false
         if(old.deleted || old.revision!=expectedRevision) return false
-        require(task.title.isNotBlank() && task.minutes in 1..1440)
+        require(task.title.isNotBlank() && task.title.length<=200 && task.minutes in 1..1440)
         task.rule()
         validateLink(task)
         update(task.copy(revision=old.revision+1,deleted=false))
