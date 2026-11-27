@@ -17,6 +17,7 @@ abstract class TaskDao {
     @Query("SELECT * FROM tasks WHERE deleted=0 ORDER BY due IS NULL, due, title") abstract fun observe():Flow<List<Task>>
     @Query("SELECT * FROM tasks WHERE deleted=1 ORDER BY title") abstract fun trash():Flow<List<Task>>
     @Query("SELECT * FROM completions ORDER BY completed DESC, revision DESC") abstract fun history():Flow<List<Completion>>
+    @Query("SELECT * FROM tasks WHERE deleted=0 AND closed=0 AND due IS NOT NULL AND due<=:today ORDER BY due, title") abstract suspend fun dueTasks(today:String):List<Task>
     @Query("SELECT * FROM tasks WHERE id=:id") abstract suspend fun get(id:String):Task?
     @Query("SELECT * FROM completions WHERE id=:id") abstract suspend fun getCompletion(id:String):Completion?
     @Insert abstract suspend fun insert(task:Task)

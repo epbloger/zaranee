@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.room.Room
+import ru.epbloger.zaranee.notifications.Reminders
 import ru.epbloger.zaranee.data.ZaraneeDb
 import ru.epbloger.zaranee.ui.ZaraneeApp
 class MainActivity : ComponentActivity() {
@@ -12,6 +13,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val db=DatabaseHolder.get(application)
+        Reminders.schedule(this)
         setContent { ZaraneeApp(db.tasks()) }
     }
 }

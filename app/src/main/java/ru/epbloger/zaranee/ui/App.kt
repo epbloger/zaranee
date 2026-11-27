@@ -1,6 +1,11 @@
 package ru.epbloger.zaranee.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.os.Build
+import ru.epbloger.zaranee.notifications.Reminders
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,7 +42,10 @@ private fun status(t:Task,today:LocalDate):String = if(t.closed) "Заверше
         val history by dao.history().collectAsStateWithLifecycle(initialValue=emptyList())
         val context=LocalContext.current
         val prefs=remember{context.getSharedPreferences("tutorial",0)}
-        var guide by rememberSaveable{mutableIntStateOf(if(prefs.getBoolean("done",false)) -1 else 0)}
+        var guide by rememberSaveable{mutableIntStateOf(if(prefs.getBoolean("done",false)) -1 else prefs.getInt("step",0).coerceIn(0,3))}
+        fun changeGuide(step:Int){guide=step;prefs.edit().putInt("step",step).putBoolean("done",step<0).apply()}
+        var reminderDialog by rememberSaveable{mutableStateOf(false)}
+        val permissionLauncher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){Reminders.schedule(context);reminderDialog=true}
         var tab by rememberSaveable{mutableIntStateOf(0)}
         var editor by rememberSaveable{mutableStateOf(false)}
         var editId by rememberSaveable{mutableStateOf<String?>(null)}
@@ -49,7 +57,8 @@ private fun status(t:Task,today:LocalDate):String = if(t.closed) "Заверше
         val scope=rememberCoroutineScope()
         val snack=remember{SnackbarHostState()}
         fun runAction(action:suspend ()->Unit){scope.launch{try{action()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){snack.showSnackbar("Не удалось сохранить изменения. Попробуй ещё раз.")}}}
-        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(onClick={guide=0}){Icon(Icons.Default.HelpOutline,"Обучение")}})},snackbarHost={SnackbarHost(snack)},bottomBar={NavigationBar { listOf("Дела","История","Статистика","Корзина").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.History,Icons.Default.BarChart,Icons.Default.DeleteOutline)[i],null)},label={Text(s)})} }},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(onClick={editId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
+        if(guide>=0){Tutorial(guide,::changeGuide)}else{
+        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};IconButton(onClick={changeGuide(0)}){Icon(Icons.Default.HelpOutline,"Обучение")}})},snackbarHost={SnackbarHost(snack)},bottomBar={NavigationBar { listOf("Дела","История","Статистика","Корзина").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.History,Icons.Default.BarChart,Icons.Default.DeleteOutline)[i],null)},label={Text(s)})} }},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(onClick={editId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
             LazyColumn(Modifier.fillMaxSize().padding(inset),contentPadding=PaddingValues(16.dp,12.dp,16.dp,100.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 when(tab){
                     0->{
@@ -73,7 +82,19 @@ private fun status(t:Task,today:LocalDate):String = if(t.closed) "Заверше
         if(deleting!=null)AlertDialog(onDismissRequest={deleteId=null},title={Text("Переместить в корзину?")},text={Text("«${deleting.title}». История сохранится, дело можно восстановить.")},confirmButton={Button(onClick={deleteId=null;runAction{dao.setDeleted(deleting.id,deleting.revision,true)}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить")}},dismissButton={TextButton(onClick={deleteId=null}){Text("Отмена")}})
         val moving=tasks.firstOrNull{it.id==moveId}
         if(moving!=null)AlertDialog(onDismissRequest={moveId=null},title={Text("Перенести дело")},text={Text("Выбери новый срок этого выполнения.")},confirmButton={Row{TextButton(onClick={moveId=null;runAction{dao.move(moving.id,moving.revision,today.plusDays(1))}}){Text("На завтра")};TextButton(onClick={moveId=null;runAction{dao.move(moving.id,moving.revision,today.plusWeeks(1))}}){Text("На неделю")}}},dismissButton={TextButton(onClick={moveId=null}){Text("Отмена")}})
-        if(guide>=0){val steps=listOf("Добавляй дела" to "Нажми «Добавить дело» и выбери периодичность.","Выполняй одним нажатием" to "Нажми «Выполнено». Следующий срок рассчитывается автоматически.","Смотри историю" to "История сохраняет выполненные дела, а статистика показывает результаты.");AlertDialog(onDismissRequest={guide=-1;prefs.edit().putBoolean("done",true).apply()},title={Text(steps[guide].first)},text={Text("${guide+1} из ${steps.size}\n\n${steps[guide].second}")},confirmButton={Button(onClick={if(guide==steps.lastIndex){guide=-1;prefs.edit().putBoolean("done",true).apply()}else guide++}){Text(if(guide==steps.lastIndex)"Начать" else "Далее")}},dismissButton={Row{if(guide>0)TextButton(onClick={guide--}){Text("Назад")};TextButton(onClick={guide=-1;prefs.edit().putBoolean("done",true).apply()}){Text("Пропустить")}}})}
+        if(reminderDialog){
+            var enabled by remember{mutableStateOf(Reminders.enabled(context))}
+            val allowed=Reminders.allowed(context)
+            AlertDialog(onDismissRequest={reminderDialog=false},title={Text("Напоминания")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("Ежедневная сводка дел около 9:00. Android может задержать доставку при энергосбережении.")
+                Text(if(allowed)"Уведомления разрешены" else "Уведомления отключены",color=if(allowed)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Ежедневная сводка",Modifier.weight(1f));Switch(checked=enabled,onCheckedChange={enabled=it;Reminders.setEnabled(context,it)})}
+                if(!allowed)OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33)permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)else Reminders.openSettings(context)}){Text("Разрешить уведомления")}
+                OutlinedButton(onClick={Reminders.openSettings(context)}){Text("Настройки телефона")}
+                OutlinedButton(enabled=allowed,onClick={Reminders.test(context)}){Text("Проверить уведомление")}
+            }},confirmButton={TextButton(onClick={reminderDialog=false}){Text("Готово")}})
+        }
+        }
     }
 }
 @Composable private fun TaskCard(t:Task,today:LocalDate,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit){
@@ -119,4 +140,33 @@ private fun status(t:Task,today:LocalDate):String = if(t.closed) "Заверше
         val state=rememberDatePickerState(initialSelectedDateMillis=parsed?.atStartOfDay(java.time.ZoneOffset.UTC)?.toInstant()?.toEpochMilli())
         DatePickerDialog(onDismissRequest={picker=false},confirmButton={TextButton(enabled=state.selectedDateMillis!=null,onClick={state.selectedDateMillis?.let{date=java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()};picker=false}){Text("Выбрать")}},dismissButton={TextButton(onClick={picker=false}){Text("Отмена")}}){DatePicker(state)}
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun Tutorial(step:Int,onStep:(Int)->Unit){
+    val context=LocalContext.current
+    val prefs=remember{context.getSharedPreferences("tutorial",0)}
+    var editor by rememberSaveable{mutableStateOf(false)}
+    val demo=Task(id="tutorial",title=prefs.getString("demo_title","Заменить фильтр воды")?:"Заменить фильтр воды",mode=prefs.getString("demo_mode",Mode.RELATIVE.name)!!,anchor=prefs.getString("demo_anchor",LocalDate.now().toString())!!,interval=prefs.getInt("demo_interval",7),unit=prefs.getString("demo_unit",UnitOfTime.DAY.name)!!,due=prefs.getString("demo_due",LocalDate.now().toString()),weekdays=prefs.getString("demo_days","").orEmpty())
+    val primary=MaterialTheme.colorScheme.primary
+    Scaffold(topBar={TopAppBar(title={Text("Знакомство с приложением")},actions={TextButton(onClick={onStep(-1)}){Text("Пропустить")}})},bottomBar={Surface{Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+        TextButton(enabled=step>0,onClick={onStep(step-1)}){Text("Назад")};Text("${step+1} из 4");if(step==0||step==3)Button(onClick={onStep(if(step==3)-1 else 1)}){Text(if(step==3)"Начать" else "Далее")}else Spacer(Modifier.width(64.dp))
+    }}}){inset->
+        LazyColumn(Modifier.fillMaxSize().padding(inset),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(20.dp)){
+            item{LinearProgressIndicator(progress={(step+1)/4f},modifier=Modifier.fillMaxWidth())}
+            when(step){
+                0->item{Text("Всё важное — вовремя",style=MaterialTheme.typography.headlineMedium);Spacer(Modifier.height(12.dp));Text("Попробуй создать и выполнить тренировочное дело. Тренировка не попадёт в твои данные.")}
+                1->{
+                    item{Text("Создай первое дело",style=MaterialTheme.typography.headlineMedium);Text("Нажми на выделенную кнопку, укажи название и периодичность.")}
+                    item{Card(border=BorderStroke(2.dp,primary)){Box(Modifier.fillMaxWidth().padding(16.dp),contentAlignment=Alignment.Center){ExtendedFloatingActionButton(onClick={editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}}}
+                }
+                2->{
+                    item{Text("Отметь выполнение",style=MaterialTheme.typography.headlineMedium);Text("Нажми «Выполнено». Следующая дата рассчитается автоматически.")}
+                    item{Card(border=BorderStroke(2.dp,primary)){TaskCard(demo,LocalDate.now(),onDone={onStep(3)},onMove={onStep(1)},onEdit={editor=true},onDelete={onStep(1)})}}
+                }
+                3->item{Text("Получилось!",style=MaterialTheme.typography.headlineMedium);Text("Дело выполнено. В настоящем приложении результат появится в истории, а новый срок — в списке дел.");Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(16.dp)){Text(demo.title,style=MaterialTheme.typography.titleMedium);Text("Выполнено сегодня");Text("Следующее выполнение: "+label(Schedule.next(demo.rule(),demo.due?.let(LocalDate::parse),LocalDate.now())?.toString()))}};Text("Обучение можно повторить через значок справки.")}
+            }
+        }
+    }
+    if(editor)TaskEditor(initial=if(step==2)demo else null,onClose={editor=false},onSave={task->prefs.edit().putString("demo_title",task.title).putString("demo_mode",task.mode).putString("demo_anchor",task.anchor).putInt("demo_interval",task.interval).putString("demo_unit",task.unit).putString("demo_due",task.due).putString("demo_days",task.weekdays).apply();editor=false;onStep(2)})
 }
