@@ -18,7 +18,7 @@ class DataSafetyTest{
     private lateinit var db:ZaraneeDb
     private lateinit var dao:TaskDao
     private lateinit var safety:File
-    private val today=LocalDate.parse("2026-11-28")
+    private val today=LocalDate.parse("2020-11-28")
     @Before fun setup(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         db=Room.inMemoryDatabaseBuilder(context,ZaraneeDb::class.java).build()
@@ -109,5 +109,21 @@ class DataSafetyTest{
         assertEquals(12345L,row.costMinor!!);assertEquals(17,row.actualMinutes!!);assertEquals("Новый фильтр",row.note)
         assertEquals(dao.snapshot().normalized(),BackupCodec.decode(BackupCodec.encode(dao.snapshot())).normalized())
         assertTrue(dao.undo(id));assertTrue(dao.snapshot().completions.isEmpty())
+    }
+
+    @Test fun documentSurvivesBackupAndOnlySelectedFileIsDeleted()=runBlocking{
+        val a=Asset(title="Техника");dao.insertAsset(a)
+        val bytes="%PDF-1.4\nExample".toByteArray()
+        val (file,parts)=AttachmentData.make(a.id,"Чек.pdf",bytes)
+        dao.addAttachment(file,parts)
+        val (other,otherParts)=AttachmentData.make(a.id,"Инструкция.pdf",bytes)
+        dao.addAttachment(other,otherParts)
+        val backup=BackupCodec.encode(dao.snapshot())
+        dao.replaceAll(BackupSnapshot(),safety)
+        dao.replaceAll(BackupCodec.decode(backup),safety)
+        assertArrayEquals(bytes,dao.readAttachment(file.id)!!.second)
+        assertTrue(dao.deleteAttachment(file.id,a.id));assertNull(dao.readAttachment(file.id))
+        assertArrayEquals(bytes,dao.readAttachment(other.id)!!.second)
+        assertNotNull(dao.getAsset(a.id))
     }
 }

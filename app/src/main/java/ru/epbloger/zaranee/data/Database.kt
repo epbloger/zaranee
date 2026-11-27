@@ -24,6 +24,12 @@ data class Asset(@PrimaryKey val id:String=UUID.randomUUID().toString(),val titl
 @Entity(tableName="readings",indices=[Index("assetId")])
 @Serializable
 data class Reading(@PrimaryKey val id:String=UUID.randomUUID().toString(),val assetId:String,val value:Long,val recordedAt:Long)
+@Entity(tableName="attachments",indices=[Index("assetId")])
+@Serializable
+data class Attachment(@PrimaryKey val id:String=UUID.randomUUID().toString(),val assetId:String,val name:String,val mime:String,val size:Int,val sha256:String)
+@Entity(tableName="attachment_chunks",primaryKeys=["attachmentId","part"])
+@Serializable
+data class AttachmentChunk(val attachmentId:String,val part:Int,val encoded:String)
 @Dao
 abstract class TaskDao {
     @Query("SELECT * FROM tasks WHERE deleted=0 ORDER BY due IS NULL, due, title") abstract fun observe():Flow<List<Task>>
@@ -51,6 +57,33 @@ abstract class TaskDao {
         updateAsset(a.copy(archived=archived,revision=a.revision+1))
         return true
     }
+    @Query("SELECT * FROM attachments WHERE assetId=:assetId ORDER BY name") abstract fun attachments(assetId:String):Flow<List<Attachment>>
+    @Query("SELECT * FROM attachments WHERE id=:id") protected abstract suspend fun getAttachment(id:String):Attachment?
+    @Query("SELECT * FROM attachment_chunks WHERE attachmentId=:id ORDER BY part") protected abstract suspend fun chunks(id:String):List<AttachmentChunk>
+    @Query("SELECT COALESCE(SUM(size),0) FROM attachments") protected abstract suspend fun totalAttachmentSize():Long
+    @Query("SELECT * FROM attachments ORDER BY id") protected abstract suspend fun allAttachments():List<Attachment>
+    @Query("SELECT * FROM attachment_chunks ORDER BY attachmentId,part") protected abstract suspend fun allChunks():List<AttachmentChunk>
+    @Insert protected abstract suspend fun importAttachments(rows:List<Attachment>)
+    @Insert protected abstract suspend fun importChunks(rows:List<AttachmentChunk>)
+    @Query("DELETE FROM attachment_chunks WHERE attachmentId=:id") protected abstract suspend fun deleteChunks(id:String)
+    @Query("DELETE FROM attachments WHERE id=:id") protected abstract suspend fun deleteAttachmentRow(id:String)
+    @Query("DELETE FROM attachment_chunks") protected abstract suspend fun clearChunks()
+    @Query("DELETE FROM attachments") protected abstract suspend fun clearAttachments()
+    @Transaction open suspend fun addAttachment(file:Attachment,parts:List<AttachmentChunk>){
+        requireNotNull(getAsset(file.assetId))
+        require(totalAttachmentSize()+file.size<=ru.epbloger.zaranee.domain.AttachmentData.MAX_TOTAL)
+        ru.epbloger.zaranee.domain.AttachmentData.decode(file,parts)
+        importAttachments(listOf(file));importChunks(parts)
+    }
+    @Transaction open suspend fun readAttachment(id:String):Pair<Attachment,ByteArray>?{
+        val file=getAttachment(id)?:return null
+        return file to ru.epbloger.zaranee.domain.AttachmentData.decode(file,chunks(id))
+    }
+    @Transaction open suspend fun deleteAttachment(id:String,assetId:String):Boolean{
+        val file=getAttachment(id)?:return false
+        if(file.assetId!=assetId)return false
+        deleteChunks(id);deleteAttachmentRow(id);return true
+    }
     @Query("SELECT * FROM tasks ORDER BY id") protected abstract suspend fun allTasks():List<Task>
     @Query("SELECT * FROM assets ORDER BY id") protected abstract suspend fun allAssets():List<Asset>
     @Query("SELECT * FROM completions ORDER BY id") protected abstract suspend fun allCompletions():List<Completion>
@@ -63,12 +96,12 @@ abstract class TaskDao {
     @Insert protected abstract suspend fun importAssets(rows:List<Asset>)
     @Insert protected abstract suspend fun importCompletions(rows:List<Completion>)
     @Insert protected abstract suspend fun importReadings(rows:List<Reading>)
-    @Transaction open suspend fun snapshot():BackupSnapshot=BackupSnapshot(allTasks(),allCompletions(),allAssets(),allReadings())
+    @Transaction open suspend fun snapshot():BackupSnapshot=BackupSnapshot(allTasks(),allCompletions(),allAssets(),allReadings(),allAttachments(),allChunks())
     @Transaction open suspend fun replaceAll(replacement:BackupSnapshot,safetyFile:File){
         BackupCodec.validate(replacement)
         BackupCodec.writeSafety(safetyFile,snapshot())
-        clearCompletions();clearReadings();clearTasks();clearAssets()
-        importAssets(replacement.assets);importTasks(replacement.tasks);importReadings(replacement.readings);importCompletions(replacement.completions)
+        clearChunks();clearAttachments();clearCompletions();clearReadings();clearTasks();clearAssets()
+        importAssets(replacement.assets);importTasks(replacement.tasks);importReadings(replacement.readings);importCompletions(replacement.completions);importAttachments(replacement.attachments);importChunks(replacement.attachmentChunks)
         require(snapshot().normalized()==replacement.normalized()){"Backup restore verification failed"}
     }
     @Query("SELECT * FROM tasks WHERE deleted=0 AND closed=0 AND paused=0 AND reminderMinute IS NOT NULL AND due IS NOT NULL") abstract suspend fun individualReminderTasks():List<Task>
@@ -145,5 +178,5 @@ abstract class TaskDao {
         return true
     }
 }
-@Database(entities=[Task::class,Completion::class,Asset::class,Reading::class],version=1,exportSchema=true)
+@Database(entities=[Task::class,Completion::class,Asset::class,Reading::class,Attachment::class,AttachmentChunk::class],version=1,exportSchema=true)
 abstract class ZaraneeDb:RoomDatabase(){abstract fun tasks():TaskDao}

@@ -102,6 +102,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                     Button(onClick={onNewTask(a.id)},modifier=Modifier.fillMaxWidth()){Text("Добавить обслуживание")}
                 }
                 if(expandedId==a.id){
+                    AttachmentPanel(a,dao)
                     a.purchaseDate?.let{Text("Дата покупки: $it")}
                     linked.forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(12.dp)){Text(t.title);t.due?.let{Text("Срок: $it",style=MaterialTheme.typography.bodySmall)};counterLabel(t,a)?.let{Text(it,style=MaterialTheme.typography.bodySmall)}}}}
                     val readings by dao.readings(a.id).collectAsState(initial=emptyList())

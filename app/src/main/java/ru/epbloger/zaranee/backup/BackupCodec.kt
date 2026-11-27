@@ -11,8 +11,8 @@ import java.security.MessageDigest
 import java.time.LocalDate
 
 @Serializable
-data class BackupSnapshot(@Required val tasks:List<Task> = emptyList(),@Required val completions:List<Completion> = emptyList(),@Required val assets:List<Asset> = emptyList(),@Required val readings:List<Reading> = emptyList()){
-    fun normalized()=copy(tasks=tasks.sortedBy{it.id},completions=completions.sortedBy{it.id},assets=assets.sortedBy{it.id},readings=readings.sortedBy{it.id})
+data class BackupSnapshot(@Required val tasks:List<Task> = emptyList(),@Required val completions:List<Completion> = emptyList(),@Required val assets:List<Asset> = emptyList(),@Required val readings:List<Reading> = emptyList(),@Required val attachments:List<Attachment> = emptyList(),@Required val attachmentChunks:List<AttachmentChunk> = emptyList()){
+    fun normalized()=copy(tasks=tasks.sortedBy{it.id},completions=completions.sortedBy{it.id},assets=assets.sortedBy{it.id},readings=readings.sortedBy{it.id},attachments=attachments.sortedBy{it.id},attachmentChunks=attachmentChunks.sortedWith(compareBy<AttachmentChunk>{it.attachmentId}.thenBy{it.part}))
 }
 @Serializable private data class Envelope(val version:Int,val sha256:String,val payload:String)
 object BackupCodec {
@@ -53,6 +53,12 @@ object BackupCodec {
         ids(s.tasks.map{it.id});ids(s.assets.map{it.id});ids(s.completions.map{it.id});ids(s.readings.map{it.id})
         val assetMap=s.assets.associateBy{it.id}
         val taskMap=s.tasks.associateBy{it.id}
+        ids(s.attachments.map{it.id})
+        require(s.attachments.sumOf{it.size.toLong()}<=ru.epbloger.zaranee.domain.AttachmentData.MAX_TOTAL)
+        val fileMap=s.attachments.associateBy{it.id}
+        require(s.attachmentChunks.all{it.attachmentId in fileMap})
+        val parts=s.attachmentChunks.groupBy{it.attachmentId}
+        for(file in s.attachments){require(file.assetId in assetMap);ru.epbloger.zaranee.domain.AttachmentData.decode(file,parts[file.id].orEmpty())}
         for(a in s.assets){
             title(a.title);date(a.purchaseDate);date(a.warrantyUntil)
             require(a.revision>=0 && (a.reading==null||a.reading>=0) && (a.counterUnit.isBlank()==(a.reading==null)))
