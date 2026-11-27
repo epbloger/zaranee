@@ -126,4 +126,32 @@ class DataSafetyTest{
         assertArrayEquals(bytes,dao.readAttachment(other.id)!!.second)
         assertNotNull(dao.getAsset(a.id))
     }
+
+    @Test fun checklistCompletionResetsAndUndoRestores()=runBlocking{
+        val t=task().copy(checklist="Первый\nВторой")
+        dao.insert(t);assertTrue(dao.toggleStep(t.id,0,0))
+        assertTrue(runCatching{dao.complete(t.id,1,today)}.isFailure)
+        val id=requireNotNull(dao.complete(t.id,1,today,allowIncomplete=true))
+        assertEquals(0L,dao.get(t.id)!!.checkedMask)
+        assertTrue(dao.undo(id));assertEquals(1L,dao.get(t.id)!!.checkedMask)
+    }
+    @Test fun strictDeadlineCannotBeMovedAndFlexiblePlanIsAtomic()=runBlocking{
+        val strict=task("Строго").copy(strictDeadline=true)
+        val flexible=task("Гибко").copy(flexDays=2)
+        dao.insert(strict);dao.insert(flexible)
+        assertFalse(dao.move(strict.id,0,today.plusDays(1)))
+        assertFalse(dao.applyPlan(listOf(PlannedMove(flexible.id,0,today,today.plusDays(1)),PlannedMove(strict.id,0,today,today.plusDays(1))),today))
+        assertEquals(today.toString(),dao.get(flexible.id)!!.due)
+        assertTrue(dao.applyPlan(listOf(PlannedMove(flexible.id,0,today,today.plusDays(1))),today))
+        assertEquals(today.plusDays(1).toString(),dao.get(flexible.id)!!.due)
+        assertEquals(today.toString(),dao.get(flexible.id)!!.originalDue)
+    }
+    @Test fun warrantyReminderIsUniqueAndUpdatedWhenDateChanges()=runBlocking{
+        val a=Asset(title="Телефон",warrantyUntil=today.plusDays(30).toString())
+        dao.insertAsset(a);assertTrue(dao.warrantyReminder(a.id,0));assertTrue(dao.warrantyReminder(a.id,0))
+        assertEquals(1,dao.snapshot().tasks.size)
+        assertTrue(dao.editAsset(a.copy(warrantyUntil=today.plusDays(60).toString()),0))
+        val t=dao.snapshot().tasks.single()
+        assertEquals(today.plusDays(60).toString(),t.due);assertTrue(t.strictDeadline)
+    }
 }

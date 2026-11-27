@@ -63,12 +63,16 @@ object BackupCodec {
             title(a.title);date(a.purchaseDate);date(a.warrantyUntil)
             require(a.revision>=0 && (a.reading==null||a.reading>=0) && (a.counterUnit.isBlank()==(a.reading==null)))
             require(a.purchaseDate==null||a.warrantyUntil==null||a.warrantyUntil>=a.purchaseDate)
+            require(a.model.length<=200&&a.serial.length<=200&&a.notes.length<=2000&& (a.purchaseCostMinor==null||a.purchaseCostMinor in 0..999999999999L))
         }
         for(t in s.tasks){
             title(t.title);date(t.anchor);date(t.due);t.rule()
             require(t.minutes in 1..1440&&t.revision>=0)
             require(t.reminderMinute==null||t.reminderMinute in 0..1439)
             require(t.reminderLeadDays in 0..365&&(t.reminderMinute!=null||t.reminderLeadDays==0))
+            require(t.priority in 0..2&&t.flexDays in 0..30&&(!t.strictDeadline||t.flexDays==0)&&t.notes.length<=2000)
+            require(t.steps().size<=20&&t.steps().all{it.length<=120}&&t.checklist.length<=2500&&t.checkedMask in 0..((1L shl t.steps().size)-1))
+            date(t.originalDue);require(t.originalDue==null||t.due!=null)
             val a=t.assetId?.let{requireNotNull(assetMap[it])}
             if(t.counterStep!=null){
                 val reading=requireNotNull(a?.reading)
@@ -87,6 +91,9 @@ object BackupCodec {
             require(c.costMinor==null||c.costMinor in 0..999999999999L)
             require(c.actualMinutes==null||c.actualMinutes in 1..1440)
             require(c.note.length<=2000)
+            date(c.previousOriginalDue)
+            val steps=c.checklist.lines().map{it.trim()}.filter{it.isNotEmpty()}
+            require(steps.size<=20&&steps.all{it.length<=120}&&c.checklist.length<=2500&&c.previousCheckedMask in 0..((1L shl steps.size)-1))
             require(!c.skipped||(c.costMinor==null&&c.actualMinutes==null&&c.note.isEmpty()))
         }
         for(r in s.readings){

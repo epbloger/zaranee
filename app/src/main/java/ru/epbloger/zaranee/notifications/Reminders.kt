@@ -120,7 +120,7 @@ object Reminders {
                 .setContentText(if(private)"Открой приложение" else "Срок: "+due.toString())
                 .setContentIntent(open).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).addExtras(extras)
             if(!private){
-                notification.addAction(0,"Выполнено",personalAction(c,t.id,t.revision,"complete"))
+                if(t.checklistComplete())notification.addAction(0,"Выполнено",personalAction(c,t.id,t.revision,"complete"))
                 notification.addAction(0,"Через час",personalAction(c,t.id,t.revision,"snooze"))
             }
             try{manager.notify(t.id,PERSONAL_ID,notification.build());p.edit().putString("sent:"+t.id,deliveryKey).apply()}catch(_:SecurityException){}

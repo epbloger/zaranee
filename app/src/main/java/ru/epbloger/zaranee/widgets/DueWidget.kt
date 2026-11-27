@@ -36,7 +36,7 @@ object WidgetController{
         val rv=view(c)
         rv.setTextViewText(R.id.widget_count,if(rows.isEmpty())"На сегодня всё" else "Требуют внимания: "+rows.size)
         rv.setTextViewText(R.id.widget_tasks,rows.take(3).joinToString("\n"){it.title}.ifBlank{"Все актуальные дела выполнены"})
-        rows.firstOrNull()?.let{task->
+        rows.firstOrNull()?.takeIf{it.checklistComplete()}?.let{task->
             val epoch=Reminders.epoch(c)
             val intent=Intent(c,DueWidget::class.java).setAction(COMPLETE).setData(Uri.Builder().scheme("zaranee").authority("widget").appendPath(task.id).appendPath(task.revision.toString()).appendPath(epoch.toString()).build()).putExtra("id",task.id).putExtra("revision",task.revision).putExtra("epoch",epoch)
             rv.setTextViewText(R.id.widget_complete,"Выполнено: "+task.title.take(60))

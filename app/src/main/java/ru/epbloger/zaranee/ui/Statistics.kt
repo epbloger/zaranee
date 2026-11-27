@@ -32,6 +32,7 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     val valid=dateValid&&(cost.isBlank()||amount!=null)&&(duration.isBlank()||minutes!=null&&minutes in 1..1440)&&note.length<=2000
     AlertDialog(onDismissRequest=onClose,title={Text("Выполнение дела")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(task.title,style=MaterialTheme.typography.titleMedium)
+        if(!task.checklistComplete())Text("При сохранении дело будет полностью выполнено, включая оставшиеся пункты чек-листа.")
         OutlinedButton(onClick={picker=true},modifier=Modifier.fillMaxWidth()){Text("Дата: "+dateLabel(date))}
         if(!dateValid)Text("Выбери дату не позже сегодня и не раньше последнего выполнения.",color=MaterialTheme.colorScheme.error)
         OutlinedTextField(cost,{cost=it},label={Text("Расходы, ₽ (необязательно)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null,supportingText={if(cost.isNotBlank()&&amount==null)Text("Укажи сумму, например 250,50")})
@@ -54,6 +55,7 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
             c.costMinor?.let{Text(Money.rubles(it),style=MaterialTheme.typography.titleMedium)}
             c.counterReading?.let{Text("Показание: $it "+asset?.counterUnit.orEmpty())}
             if(c.note.isNotBlank())Text(c.note)
+            if(c.checklist.isNotBlank())Text("Чек-лист: "+c.checklist.lines().filter{it.isNotBlank()}.size+" пунктов",style=MaterialTheme.typography.bodySmall)
         }
     }}
 }

@@ -1,6 +1,9 @@
 package ru.epbloger.zaranee.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import ru.epbloger.zaranee.domain.Money
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -77,6 +80,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun AssetsPanel(assets:List<Asset>,tasks:List<Task>,dao:TaskDao,onNewTask:(String)->Unit,onTask:(String)->Unit){
     var add by rememberSaveable{mutableStateOf(false)}
+    var editId by rememberSaveable{mutableStateOf<String?>(null)}
     var readingId by rememberSaveable{mutableStateOf<String?>(null)}
     var expandedId by rememberSaveable{mutableStateOf<String?>(null)}
     var showArchived by rememberSaveable{mutableStateOf(false)}
@@ -103,6 +107,11 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                 }
                 if(expandedId==a.id){
                     AttachmentPanel(a,dao)
+                    OutlinedButton(onClick={editId=a.id},modifier=Modifier.fillMaxWidth()){Text("Редактировать вещь")}
+                    if(!a.archived&&a.warrantyUntil!=null)OutlinedButton(onClick={action{if(dao.warrantyReminder(a.id,a.revision))error="Напоминание о гарантии настроено за 14 дней до окончания." else error="Не удалось настроить напоминание."}},modifier=Modifier.fillMaxWidth()){Text("Напомнить об окончании гарантии")}
+                    if(a.serial.isNotBlank())Text("Серийный номер: "+a.serial)
+                    a.purchaseCostMinor?.let{Text("Стоимость покупки: "+Money.rubles(it))}
+                    if(a.notes.isNotBlank())Text(a.notes)
                     a.purchaseDate?.let{Text("Дата покупки: $it")}
                     linked.forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(12.dp)){Text(t.title);t.due?.let{Text("Срок: $it",style=MaterialTheme.typography.bodySmall)};counterLabel(t,a)?.let{Text(it,style=MaterialTheme.typography.bodySmall)}}}}
                     val readings by dao.readings(a.id).collectAsState(initial=emptyList())
@@ -113,6 +122,8 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         }
     }
     if(add)AssetEditor(onClose={add=false},onSave={a->action{dao.insertAsset(a);add=false}})
+    val editing=assets.firstOrNull{it.id==editId}
+    if(editing!=null)key(editing.id){AssetEditor(initial=editing,onClose={editId=null},onSave={a->action{if(dao.editAsset(a,a.revision))editId=null else error="Вещь уже изменена. Открой её заново."}})}
     val a=assets.firstOrNull{it.id==readingId}
     if(a!=null)key(a.id){
         var value by rememberSaveable{mutableStateOf(a.reading?.toString().orEmpty())}
@@ -123,25 +134,33 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     error?.let{message->AlertDialog(onDismissRequest={error=null},title={Text("Не удалось выполнить действие")},text={Text(message)},confirmButton={TextButton(onClick={error=null}){Text("Понятно")}})}
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun AssetEditor(onClose:()->Unit,onSave:(Asset)->Unit){
-    val draftId=rememberSaveable{java.util.UUID.randomUUID().toString()}
-    var title by rememberSaveable{mutableStateOf("")}
-    var model by rememberSaveable{mutableStateOf("")}
-    var unit by rememberSaveable{mutableStateOf("")}
-    var reading by rememberSaveable{mutableStateOf("")}
-    var bought by rememberSaveable{mutableStateOf<String?>(null)}
-    var warranty by rememberSaveable{mutableStateOf<String?>(null)}
+@Composable private fun AssetEditor(initial:Asset?=null,onClose:()->Unit,onSave:(Asset)->Unit){
+    val draftId=rememberSaveable{initial?.id?:java.util.UUID.randomUUID().toString()}
+    val revision=rememberSaveable{initial?.revision?:0L}
+    var title by rememberSaveable{mutableStateOf(initial?.title.orEmpty())}
+    var model by rememberSaveable{mutableStateOf(initial?.model.orEmpty())}
+    var serial by rememberSaveable{mutableStateOf(initial?.serial.orEmpty())}
+    var cost by rememberSaveable{mutableStateOf(initial?.purchaseCostMinor?.let{java.math.BigDecimal.valueOf(it,2).toPlainString()}.orEmpty())}
+    var notes by rememberSaveable{mutableStateOf(initial?.notes.orEmpty())}
+    var unit by rememberSaveable{mutableStateOf(initial?.counterUnit.orEmpty())}
+    var reading by rememberSaveable{mutableStateOf(initial?.reading?.toString().orEmpty())}
+    var bought by rememberSaveable{mutableStateOf(initial?.purchaseDate)}
+    var warranty by rememberSaveable{mutableStateOf(initial?.warrantyUntil)}
     var picker by rememberSaveable{mutableIntStateOf(0)}
     val parsed=reading.toLongOrNull()
-    val valid=title.isNotBlank()&&title.length<=200&&(unit.isBlank()&&reading.isBlank()||unit.isNotBlank()&&parsed!=null&&parsed>=0)&&(bought==null||warranty==null||warranty!!>=bought!!)
-    AlertDialog(onDismissRequest=onClose,title={Text("Новая вещь")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+    val amount=Money.parse(cost)
+    val valid=title.isNotBlank()&&title.length<=200&&model.length<=200&&serial.length<=200&&notes.length<=2000&&(cost.isBlank()||amount!=null)&&(unit.isBlank()&&reading.isBlank()||unit.isNotBlank()&&parsed!=null&&parsed>=0)&&(bought==null||warranty==null||warranty!!>=bought!!)
+    AlertDialog(onDismissRequest=onClose,title={Text(if(initial==null)"Новая вещь" else "Редактировать вещь")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         OutlinedTextField(title,{title=it},label={Text("Название")},singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})
         OutlinedTextField(model,{model=it},label={Text("Модель (необязательно)")},singleLine=true)
+        OutlinedTextField(serial,{serial=it},label={Text("Серийный номер")},singleLine=true)
+        OutlinedTextField(cost,{cost=it},label={Text("Стоимость покупки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null)
+        OutlinedTextField(notes,{notes=it},label={Text("Заметки")},minLines=2,maxLines=4)
         OutlinedButton(onClick={picker=1}){Text("Куплена: "+(bought?:"не указано"))}
         OutlinedButton(onClick={picker=2}){Text("Гарантия до: "+(warranty?:"не указано"))}
-        OutlinedTextField(unit,{unit=it;if(it.isBlank())reading=""},label={Text("Счётчик, например км")},singleLine=true)
-        if(unit.isNotBlank())OutlinedTextField(reading,{reading=it},label={Text("Текущее показание")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=parsed==null||parsed<0)
-    }},confirmButton={Button(enabled=valid,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed))}){Text("Сохранить")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}})
+        if(initial==null)OutlinedTextField(unit,{unit=it;if(it.isBlank())reading=""},label={Text("Счётчик, например км")},singleLine=true)
+        if(initial==null&&unit.isNotBlank())OutlinedTextField(reading,{reading=it},label={Text("Текущее показание")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=parsed==null||parsed<0)
+    }},confirmButton={Button(enabled=valid,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed,revision=revision,serial=serial.trim(),purchaseCostMinor=amount,notes=notes.trim()))}){Text("Сохранить")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}})
     if(picker!=0){
         val state=rememberDatePickerState()
         DatePickerDialog(onDismissRequest={picker=0},confirmButton={TextButton(enabled=state.selectedDateMillis!=null,onClick={val d=java.time.Instant.ofEpochMilli(state.selectedDateMillis!!).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();if(picker==1)bought=d else warranty=d;picker=0}){Text("Выбрать")}},dismissButton={TextButton(onClick={if(picker==1)bought=null else warranty=null;picker=0}){Text("Очистить")}}){DatePicker(state)}
