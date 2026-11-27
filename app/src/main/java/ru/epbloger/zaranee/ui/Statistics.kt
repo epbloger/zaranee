@@ -30,7 +30,11 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     val minutes=duration.toIntOrNull()
     val dateValid=parsed<=today&&(last==null||date>=last)&&(task.counterStep==null||parsed==today)
     val valid=dateValid&&(cost.isBlank()||amount!=null)&&(duration.isBlank()||minutes!=null&&minutes in 1..1440)&&note.length<=2000
-    AlertDialog(onDismissRequest=onClose,title={Text("Выполнение дела")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    val draft=draftFingerprint(date,cost,duration,note)
+    val initialDraft=rememberSaveable{draft}
+    var discard by rememberSaveable{mutableStateOf(false)}
+    val dismiss={if(draft!=initialDraft)discard=true else onClose()}
+    AlertDialog(onDismissRequest=dismiss,title={Text("Выполнение дела")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(task.title,style=MaterialTheme.typography.titleMedium)
         if(!task.checklistComplete())Text("При сохранении дело будет полностью выполнено, включая оставшиеся пункты чек-листа.")
         OutlinedButton(enabled=task.counterStep==null,onClick={picker=true},modifier=Modifier.fillMaxWidth()){Text("Дата: "+dateLabel(date))}
@@ -39,9 +43,10 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
         OutlinedTextField(cost,{cost=it},label={Text("Расходы, ₽ (необязательно)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null,supportingText={if(cost.isNotBlank()&&amount==null)Text("Укажи сумму, например 250,50")})
         OutlinedTextField(duration,{duration=it},label={Text("Потрачено минут (необязательно)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=duration.isNotBlank()&&(minutes==null||minutes !in 1..1440),supportingText={Text("Без значения используем оценку: ${task.minutes} мин")})
         OutlinedTextField(note,{note=it},label={Text("Заметка")},minLines=2,maxLines=4,isError=note.length>2000,supportingText={if(note.length>2000)Text("Не более 2000 символов")})
-    }},confirmButton={Button(enabled=valid,onClick={onSave(parsed,amount,minutes,note)}){Text("Выполнено")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}})
+    }},confirmButton={Button(enabled=valid,onClick={onSave(parsed,amount,minutes,note)}){Text("Выполнено")}},dismissButton={TextButton(onClick=dismiss){Text("Отмена")}})
+    if(discard)DiscardDraftDialog(onKeep={discard=false},onDiscard={discard=false;onClose()})
     if(picker){
-        val state=rememberDatePickerState(initialSelectedDateMillis=parsed.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        val state=rememberDatePickerState(initialSelectedDateMillis=parsed.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),yearRange=1900..9999)
         DatePickerDialog(onDismissRequest={picker=false},confirmButton={TextButton(enabled=state.selectedDateMillis!=null,onClick={state.selectedDateMillis?.let{date=Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()};picker=false}){Text("Выбрать")}},dismissButton={TextButton(onClick={picker=false}){Text("Отмена")}}){DatePicker(state)}
     }
 }

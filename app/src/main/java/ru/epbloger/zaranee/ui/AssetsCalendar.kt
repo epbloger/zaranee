@@ -47,9 +47,9 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         Text("Календарь",style=MaterialTheme.typography.headlineMedium)
         Card{Column(Modifier.fillMaxWidth().padding(8.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                IconButton(onClick={monthKey=month.minusMonths(1).toString();selected=month.minusMonths(1).atDay(1).toString()}){Icon(Icons.Default.ChevronLeft,"Предыдущий месяц")}
+                IconButton(enabled=month>YearMonth.of(1900,1),onClick={monthKey=month.minusMonths(1).toString();selected=month.minusMonths(1).atDay(1).toString()}){Icon(Icons.Default.ChevronLeft,"Предыдущий месяц")}
                 Text(title.replaceFirstChar{it.titlecase()},style=MaterialTheme.typography.titleMedium)
-                IconButton(onClick={monthKey=month.plusMonths(1).toString();selected=month.plusMonths(1).atDay(1).toString()}){Icon(Icons.Default.ChevronRight,"Следующий месяц")}
+                IconButton(enabled=month<YearMonth.of(9999,12),onClick={monthKey=month.plusMonths(1).toString();selected=month.plusMonths(1).atDay(1).toString()}){Icon(Icons.Default.ChevronRight,"Следующий месяц")}
             }
             Row(Modifier.fillMaxWidth()){listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach{day->Box(Modifier.weight(1f),contentAlignment=Alignment.Center){Text(day,style=MaterialTheme.typography.labelSmall)}}}
             val offset=month.atDay(1).dayOfWeek.value-1
@@ -152,8 +152,12 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var picker by rememberSaveable{mutableIntStateOf(0)}
     val parsed=reading.toLongOrNull()
     val amount=Money.parse(cost)
-    val valid=title.isNotBlank()&&title.length<=200&&model.length<=200&&serial.length<=200&&notes.length<=2000&&(cost.isBlank()||amount!=null)&&(unit.isBlank()&&reading.isBlank()||unit.isNotBlank()&&parsed!=null&&parsed>=0)&&(bought==null||warranty==null||warranty!!>=bought!!)
-    AlertDialog(onDismissRequest=onClose,title={Text(if(initial==null)"Новая вещь" else "Редактировать вещь")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    val valid=title.isNotBlank()&&title.length<=200&&model.length<=200&&serial.length<=200&&notes.length<=2000&&unit.length<=40&&(cost.isBlank()||amount!=null)&&(unit.isBlank()&&reading.isBlank()||unit.isNotBlank()&&parsed!=null&&parsed>=0)&&(bought==null||warranty==null||warranty!!>=bought!!)
+    val draft=draftFingerprint(title,model,serial,cost,notes,unit,reading,bought,warranty)
+    val initialDraft=rememberSaveable{draft}
+    var discard by rememberSaveable{mutableStateOf(false)}
+    val dismiss={if(draft!=initialDraft)discard=true else onClose()}
+    AlertDialog(onDismissRequest=dismiss,title={Text(if(initial==null)"Новая вещь" else "Редактировать вещь")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         OutlinedTextField(title,{title=it},label={Text("Название")},singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})
         OutlinedTextField(model,{model=it},label={Text("Модель (необязательно)")},singleLine=true)
         OutlinedTextField(serial,{serial=it},label={Text("Серийный номер")},singleLine=true)
@@ -161,11 +165,13 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         OutlinedTextField(notes,{notes=it},label={Text("Заметки")},minLines=2,maxLines=4)
         OutlinedButton(onClick={picker=1}){Text("Куплена: "+(bought?:"не указано"))}
         OutlinedButton(onClick={picker=2}){Text("Гарантия до: "+(warranty?:"не указано"))}
-        if(initial==null)OutlinedTextField(unit,{unit=it;if(it.isBlank())reading=""},label={Text("Счётчик, например км")},singleLine=true)
+        if(initial==null)OutlinedTextField(unit,{unit=it;if(it.isBlank())reading=""},label={Text("Счётчик, например км")},singleLine=true,isError=unit.length>40,supportingText={if(unit.length>40)Text("Не более 40 символов")})
         if(initial==null&&unit.isNotBlank())OutlinedTextField(reading,{reading=it},label={Text("Текущее показание")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=parsed==null||parsed<0)
-    }},confirmButton={Button(enabled=valid,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed,revision=revision,serial=serial.trim(),purchaseCostMinor=amount,notes=notes.trim()))}){Text("Сохранить")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}})
+    }},confirmButton={Button(enabled=valid,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed,revision=revision,serial=serial.trim(),purchaseCostMinor=amount,notes=notes.trim()))}){Text("Сохранить")}},dismissButton={TextButton(onClick=dismiss){Text("Отмена")}})
+    if(discard)DiscardDraftDialog(onKeep={discard=false},onDiscard={discard=false;onClose()})
     if(picker!=0){
-        val state=rememberDatePickerState()
+        val existing=(if(picker==1)bought else warranty)?.let(LocalDate::parse)
+        val state=rememberDatePickerState(initialSelectedDateMillis=existing?.atStartOfDay(java.time.ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),yearRange=1900..9999)
         DatePickerDialog(onDismissRequest={picker=0},confirmButton={TextButton(enabled=state.selectedDateMillis!=null,onClick={val d=java.time.Instant.ofEpochMilli(state.selectedDateMillis!!).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();if(picker==1)bought=d else warranty=d;picker=0}){Text("Выбрать")}},dismissButton={TextButton(onClick={if(picker==1)bought=null else warranty=null;picker=0}){Text("Очистить")}}){DatePicker(state)}
     }
 }

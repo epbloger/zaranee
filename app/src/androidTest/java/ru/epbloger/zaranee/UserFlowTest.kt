@@ -45,4 +45,18 @@ class UserFlowTest{
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==1}}
         assertEquals("Проверить фильтр",runBlocking{db.tasks().snapshot().tasks.single().title})
     }
+
+    @Test fun changedDraftRequiresExplicitDiscard(){
+        compose.onNodeWithText("Пропустить").performClick()
+        compose.onNodeWithText("Добавить дело").performClick()
+        compose.onNodeWithTag("task-title").performTextInput("Черновик")
+        compose.onNodeWithText("Отмена").performClick()
+        compose.onNodeWithText("Выйти без сохранения?").assertIsDisplayed()
+        compose.onNodeWithText("Продолжить редактирование").performClick()
+        compose.onNodeWithTag("task-title").assertTextContains("Черновик")
+        compose.onNodeWithText("Отмена").performClick()
+        compose.onNodeWithText("Не сохранять").performClick()
+        compose.onNodeWithText("Мои дела").assertIsDisplayed()
+        assertTrue(runBlocking{db.tasks().snapshot().tasks.isEmpty()})
+    }
 }
