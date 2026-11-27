@@ -48,9 +48,8 @@ class BackupSession:ViewModel(){
     }
     override fun onCleared(){exportPassword?.fill(' ');exportPassword=null;discardInput();pending=null}
 }
-@Composable fun BackupPanel(dao:TaskDao){
+@Composable fun BackupPanel(dao:TaskDao,session:BackupSession=viewModel()){
     val context=LocalContext.current.applicationContext
-    val session:BackupSession=viewModel()
     val scope=session.viewModelScope
     val safetyFile=remember{File(context.noBackupFilesDir,"before-restore.json")}
     val busy=session.busy
@@ -97,7 +96,7 @@ class BackupSession:ViewModel(){
             val bytes=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{input->
                 FileIntegrity.readBounded(input,BackupCodec.MAX_BYTES+BackupEncryption.OVERHEAD)
             }}
-            if(BackupEncryption.protected(bytes)){session.discardInput();session.protectedInput=bytes;password="";session.passwordError=false}
+            if(BackupEncryption.protected(bytes)){session.discardInput();session.pending=null;session.protectedInput=bytes;password="";session.passwordError=false}
             else session.pending=withContext(Dispatchers.Default){try{BackupCodec.decode(bytes)}finally{bytes.fill(0)}}
         }
     }
@@ -109,7 +108,7 @@ class BackupSession:ViewModel(){
         OutlinedButton(enabled=!busy,onClick={export("zaranee-"+LocalDate.now()+".json")},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Копия без пароля")}
         OutlinedButton(enabled=!busy,onClick={importFile(arrayOf("application/json","application/octet-stream","text/plain"))},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Восстановить из файла")}
         if(safetyExists)OutlinedButton(enabled=!busy,onClick={operation{session.pending=withContext(Dispatchers.IO){BackupCodec.readSafety(safetyFile)}}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Восстановить предыдущие данные")}
-        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Операция выполняется. Можно свернуть приложение; переходы внутри приложения временно недоступны.",style=MaterialTheme.typography.bodySmall)}
         HorizontalDivider()
         Text("Удаление всех данных",style=MaterialTheme.typography.titleLarge)
         Text("Сначала сохрани резервную копию. Приложение также создаст внутреннюю страховочную копию перед удалением, но она исчезнет при удалении приложения.")
