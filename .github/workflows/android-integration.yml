@@ -39,7 +39,19 @@ jobs:
             "$manager" --sdk_root="$SDK" 'platforms;android-36' 'build-tools;35.0.0'
           fi
       - name: Compile and run unit tests
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+      - name: Verify advertising and privacy
+        shell: bash
+        run: |
+          set -euo pipefail
+          debug="$(find app/build/generated/source/buildConfig/debug -name BuildConfig.java -print -quit)"
+          release="$(find app/build/generated/source/buildConfig/release -name BuildConfig.java -print -quit)"
+          grep -F 'YANDEX_BANNER_ID = "demo-banner-yandex";' "$debug"
+          grep -F 'YANDEX_BANNER_ID = "R-M-20526394-1";' "$release"
+          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/permissions.txt"
+            if grep -E 'permission\.(AD_ID|ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION|READ_CONTACTS|READ_SMS|RECORD_AUDIO)' "$RUNNER_TEMP/permissions.txt"; then exit 1; fi
+          done
       - name: Enable hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

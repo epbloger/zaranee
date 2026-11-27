@@ -55,7 +55,7 @@ class DataSafetyTest{
         dao.insert(t)
         assertTrue(dao.addReading(a.id,0,1500))
         assertEquals(listOf(t.id),dao.dueTasks(today.toString()).map{it.id})
-        val id=requireNotNull(dao.complete(t.id,0,today))
+        val id=requireNotNull(dao.complete(t.id,0,LocalDate.now()))
         assertEquals(1500L,dao.get(t.id)!!.counterBase!!)
         assertTrue(dao.dueTasks(today.toString()).isEmpty())
         assertTrue(dao.undo(id))
@@ -64,7 +64,7 @@ class DataSafetyTest{
     }
     @Test fun fullRestoreAfterClearIncludingTrashAssetsAndHistory()=runBlocking{
         val a=Asset(title="Машина",counterUnit="км",reading=1000);dao.insertAsset(a)
-        val t=task().copy(assetId=a.id,counterStep=100,counterBase=1000);dao.insert(t);dao.complete(t.id,0,today);dao.setDeleted(t.id,1,true)
+        val t=task().copy(assetId=a.id,counterStep=100,counterBase=1000);dao.insert(t);dao.complete(t.id,0,LocalDate.now());dao.setDeleted(t.id,1,true)
         dao.addReading(a.id,0,1200)
         val original=dao.snapshot()
         val bytes=BackupCodec.encode(original)
@@ -153,5 +153,41 @@ class DataSafetyTest{
         assertTrue(dao.editAsset(a.copy(warrantyUntil=today.plusDays(60).toString()),0))
         val t=dao.snapshot().tasks.single()
         assertEquals(today.plusDays(60).toString(),t.due);assertTrue(t.strictDeadline)
+    }
+
+    @Test fun invalidDateAndRevisionOverflowNeverWritePartially()=runBlocking{
+        val t=task().copy(revision=Long.MAX_VALUE)
+        dao.insert(t)
+        val before=dao.snapshot()
+        assertTrue(runCatching{dao.complete(t.id,Long.MAX_VALUE,today)}.isFailure)
+        assertEquals(before,dao.snapshot())
+        assertTrue(runCatching{dao.insert(task().copy(anchor="+10000-01-01"))}.isFailure)
+        assertEquals(before,dao.snapshot())
+    }
+    @Test fun staleCompletionAndDuplicateReadingsAreSafe()=runBlocking{
+        val a=Asset(title="Счётчик",counterUnit="км",reading=1000)
+        dao.insertAsset(a)
+        assertTrue(dao.addReading(a.id,0,1000))
+        assertEquals(1,dao.snapshot().readings.size)
+        val t=task();dao.insert(t)
+        assertTrue(dao.move(t.id,0,today.plusDays(1)))
+        assertNull(dao.complete(t.id,0,today))
+        assertTrue(dao.snapshot().completions.isEmpty())
+    }
+    @Test fun noDateTaskCannotAcquireDateByMovingAndBadBackupCannotReplace()=runBlocking{
+        val t=task().copy(mode=Mode.UNSCHEDULED.name,due=null)
+        dao.insert(t);assertFalse(dao.move(t.id,0,today))
+        val before=dao.snapshot()
+        assertTrue(runCatching{dao.replaceAll(before.copy(tasks=listOf(t.copy(due=today.toString()))),safety)}.isFailure)
+        assertEquals(before,dao.snapshot())
+    }
+    @Test fun counterOverflowDoesNotLoseCompletionOrHistory()=runBlocking{
+        val a=Asset(title="Счётчик",counterUnit="км",reading=Long.MAX_VALUE-10)
+        dao.insertAsset(a)
+        val t=task().copy(assetId=a.id,counterStep=10,counterBase=Long.MAX_VALUE-10,due=null,mode=Mode.UNSCHEDULED.name)
+        dao.insert(t);assertTrue(dao.addReading(a.id,0,Long.MAX_VALUE))
+        val before=dao.snapshot()
+        assertTrue(runCatching{dao.complete(t.id,0,LocalDate.now())}.isFailure)
+        assertEquals(before,dao.snapshot())
     }
 }

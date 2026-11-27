@@ -28,12 +28,13 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     val parsed=LocalDate.parse(date)
     val amount=Money.parse(cost)
     val minutes=duration.toIntOrNull()
-    val dateValid=parsed<=today&&(last==null||date>=last)
+    val dateValid=parsed<=today&&(last==null||date>=last)&&(task.counterStep==null||parsed==today)
     val valid=dateValid&&(cost.isBlank()||amount!=null)&&(duration.isBlank()||minutes!=null&&minutes in 1..1440)&&note.length<=2000
     AlertDialog(onDismissRequest=onClose,title={Text("Выполнение дела")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(task.title,style=MaterialTheme.typography.titleMedium)
         if(!task.checklistComplete())Text("При сохранении дело будет полностью выполнено, включая оставшиеся пункты чек-листа.")
-        OutlinedButton(onClick={picker=true},modifier=Modifier.fillMaxWidth()){Text("Дата: "+dateLabel(date))}
+        OutlinedButton(enabled=task.counterStep==null,onClick={picker=true},modifier=Modifier.fillMaxWidth()){Text("Дата: "+dateLabel(date))}
+        if(task.counterStep!=null)Text("Для обслуживания по счётчику используется сегодняшнее показание.",style=MaterialTheme.typography.bodySmall)
         if(!dateValid)Text("Выбери дату не позже сегодня и не раньше последнего выполнения.",color=MaterialTheme.colorScheme.error)
         OutlinedTextField(cost,{cost=it},label={Text("Расходы, ₽ (необязательно)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null,supportingText={if(cost.isNotBlank()&&amount==null)Text("Укажи сумму, например 250,50")})
         OutlinedTextField(duration,{duration=it},label={Text("Потрачено минут (необязательно)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=duration.isNotBlank()&&(minutes==null||minutes !in 1..1440),supportingText={Text("Без значения используем оценку: ${task.minutes} мин")})

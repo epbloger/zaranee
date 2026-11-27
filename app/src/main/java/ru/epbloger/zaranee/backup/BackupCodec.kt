@@ -9,6 +9,8 @@ import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
 import java.time.LocalDate
+import ru.epbloger.zaranee.domain.DataBounds
+import ru.epbloger.zaranee.domain.Mode
 
 @Serializable
 data class BackupSnapshot(@Required val tasks:List<Task> = emptyList(),@Required val completions:List<Completion> = emptyList(),@Required val assets:List<Asset> = emptyList(),@Required val readings:List<Reading> = emptyList(),@Required val attachments:List<Attachment> = emptyList(),@Required val attachmentChunks:List<AttachmentChunk> = emptyList()){
@@ -48,7 +50,7 @@ object BackupCodec {
     fun validate(s:BackupSnapshot){
         require(s.tasks.size<=100000&&s.assets.size<=100000&&s.completions.size<=500000&&s.readings.size<=500000)
         fun ids(values:List<String>){require(values.all{it.isNotBlank()&&it.length<=128}&&values.toSet().size==values.size)}
-        fun date(value:String?){if(value!=null)require(LocalDate.parse(value).toString()==value)}
+        fun date(value:String?){DataBounds.optional(value)}
         fun title(value:String){require(value.isNotBlank()&&value.length<=200)}
         ids(s.tasks.map{it.id});ids(s.assets.map{it.id});ids(s.completions.map{it.id});ids(s.readings.map{it.id})
         val assetMap=s.assets.associateBy{it.id}
@@ -63,11 +65,14 @@ object BackupCodec {
             title(a.title);date(a.purchaseDate);date(a.warrantyUntil)
             require(a.revision>=0 && (a.reading==null||a.reading>=0) && (a.counterUnit.isBlank()==(a.reading==null)))
             require(a.purchaseDate==null||a.warrantyUntil==null||a.warrantyUntil>=a.purchaseDate)
-            require(a.model.length<=200&&a.serial.length<=200&&a.notes.length<=2000&& (a.purchaseCostMinor==null||a.purchaseCostMinor in 0..999999999999L))
+            require(a.counterUnit.length<=40&&a.model.length<=200&&a.serial.length<=200&&a.notes.length<=2000&& (a.purchaseCostMinor==null||a.purchaseCostMinor in 0..999999999999L))
         }
         for(t in s.tasks){
             title(t.title);date(t.anchor);date(t.due);t.rule()
-            require(t.minutes in 1..1440&&t.revision>=0)
+            require(t.minutes in 1..1440&&t.revision>=0&&t.category.length in 1..100)
+            require(t.weekdays.isEmpty()||t.weekdays.split(",").all{it.toIntOrNull() in 1..7})
+            require(t.mode!=Mode.UNSCHEDULED.name||t.due==null)
+            require(!t.closed||t.mode==Mode.ONCE.name&&t.due==null)
             require(t.reminderMinute==null||t.reminderMinute in 0..1439)
             require(t.reminderLeadDays in 0..365&&(t.reminderMinute!=null||t.reminderLeadDays==0))
             require(t.priority in 0..2&&t.flexDays in 0..30&&(!t.strictDeadline||t.flexDays==0)&&t.notes.length<=2000)
@@ -78,13 +83,14 @@ object BackupCodec {
                 val reading=requireNotNull(a?.reading)
                 val baseline=requireNotNull(t.counterBase)
                 require(t.counterStep>0&&baseline>=0&&baseline<=reading)
-                Math.addExact(baseline,t.counterStep)
+                DataBounds.counter(baseline,t.counterStep)
             }else require(t.counterBase==null)
         }
+        require(s.completions.map{it.taskId to it.revision}.distinct().size==s.completions.size)
         for(c in s.completions){
             val task=requireNotNull(taskMap[c.taskId])
             title(c.title);date(c.completed);date(c.scheduled);date(c.nextDue)
-            require(c.minutes in 1..1440&&c.revision>0&&c.revision<=task.revision)
+            require(c.minutes in 1..1440&&c.category.length in 1..100&&c.revision>0&&c.revision<=task.revision)
             c.assetId?.let{require(assetMap.containsKey(it))}
             require(c.counterReading==null||c.counterReading>=0)
             require(c.previousCounterBase==null||c.previousCounterBase>=0)
