@@ -67,4 +67,34 @@ class UserFlowTest{
         compose.onNodeWithText("Мои дела").assertIsDisplayed()
         assertTrue(runBlocking{db.tasks().snapshot().tasks.isEmpty()})
     }
+
+    @Test fun optionalPracticeRequiresCorrectActionsAndNeverWritesData(){
+        compose.onNodeWithText("Далее").performClick()
+        clickAdd("tutorial-add-task")
+        compose.onNodeWithTag("task-title").performTextInput("Тренировочное дело")
+        compose.onNodeWithTag("task-save").performClick()
+        compose.onNodeWithTag("task-done").performClick()
+        compose.onNodeWithTag("tutorial-list").performScrollToNode(hasTestTag("tutorial-more"))
+        compose.onNodeWithTag("tutorial-more").performClick()
+        compose.onNodeWithText("Далее").assertIsNotEnabled()
+        compose.onNodeWithTag("practice-check-first").performClick()
+        compose.onNodeWithText("Далее").assertIsNotEnabled()
+        compose.onNodeWithTag("practice-check-second").performClick()
+        compose.onNodeWithText("Далее").assertIsEnabled().performClick()
+        compose.onNodeWithTag("practice-reading-1499").performClick()
+        compose.onNodeWithText("Далее").assertIsNotEnabled()
+        compose.onNodeWithTag("practice-reading-1500").performClick()
+        compose.onNodeWithText("Далее").assertIsEnabled().performClick()
+        compose.onNodeWithTag("practice-backup-wrong").performClick()
+        compose.onNodeWithText("Далее").assertIsNotEnabled()
+        compose.onNodeWithTag("practice-backup-right").performClick()
+        compose.onNodeWithText("Далее").assertIsEnabled().performClick()
+        compose.onNodeWithText("Начать").performClick()
+        compose.onNodeWithText("Мои дела").assertIsDisplayed()
+        val snapshot=runBlocking{db.tasks().snapshot()}
+        assertTrue(snapshot.tasks.isEmpty())
+        assertTrue(snapshot.assets.isEmpty())
+        assertTrue(snapshot.completions.isEmpty())
+        assertTrue(snapshot.readings.isEmpty())
+    }
 }

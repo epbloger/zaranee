@@ -67,7 +67,7 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
         val completedHistory=remember(history){history.filterNot{it.skipped}}
         LaunchedEffect(tasks,assets){kotlinx.coroutines.delay(200);onDataChanged()}
         val prefs=remember{context.getSharedPreferences("tutorial",0)}
-        var guide by rememberSaveable{mutableIntStateOf(if(prefs.getBoolean("done",false)) -1 else prefs.getInt("step",0).coerceIn(0,3))}
+        var guide by rememberSaveable{mutableIntStateOf(if(prefs.getBoolean("done",false)) -1 else prefs.getInt("step",0).coerceIn(0,7))}
         fun changeGuide(step:Int){guide=step;prefs.edit().putInt("step",step).putBoolean("done",step<0).apply()}
         var reminderDialog by rememberSaveable{mutableStateOf(false)}
         var permissionRefresh by remember{mutableIntStateOf(0)}
@@ -271,13 +271,25 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
     val context=LocalContext.current
     val prefs=remember{context.getSharedPreferences("tutorial",0)}
     var editor by rememberSaveable{mutableStateOf(false)}
-    val demo=Task(id="tutorial",title=prefs.getString("demo_title","Заменить фильтр воды")?:"Заменить фильтр воды",mode=prefs.getString("demo_mode",Mode.RELATIVE.name)!!,anchor=prefs.getString("demo_anchor",LocalDate.now().toString())!!,interval=prefs.getInt("demo_interval",7),unit=prefs.getString("demo_unit",UnitOfTime.DAY.name)!!,due=prefs.getString("demo_due",LocalDate.now().toString()),weekdays=prefs.getString("demo_days","").orEmpty())
+    val demo=Task(id="tutorial",title=prefs.getString("demo_title","Заменить фильтр воды")?:"Заменить фильтр воды",mode=prefs.getString("demo_mode",Mode.RELATIVE.name)!!,anchor=prefs.getString("demo_anchor",LocalDate.now().toString())!!,interval=prefs.getInt("demo_interval",7),unit=prefs.getString("demo_unit",UnitOfTime.DAY.name)!!,due=if(prefs.getBoolean("demo_without_due",false))null else prefs.getString("demo_due",LocalDate.now().toString()),weekdays=prefs.getString("demo_days","").orEmpty())
     val primary=MaterialTheme.colorScheme.primary
-    Scaffold(topBar={TopAppBar(title={Text("Обучение")},actions={TextButton(onClick={onStep(-1)}){Text("Пропустить")}})},bottomBar={Surface{Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-        TextButton(enabled=step>0,onClick={onStep(step-1)}){Text("Назад")};Text("${step+1} из 4");if(step==0||step==3)Button(onClick={onStep(if(step==3)-1 else 1)}){Text(if(step==3)"Начать" else "Далее")}else Spacer(Modifier.width(64.dp))
+    val practice=step>=4
+    val tutorialList=rememberLazyListState()
+    LaunchedEffect(step){tutorialList.scrollToItem(0)}
+    var checkedFirst by rememberSaveable{mutableStateOf(false)}
+    var checkedSecond by rememberSaveable{mutableStateOf(false)}
+    var reading by rememberSaveable{mutableIntStateOf(0)}
+    var backupChoice by rememberSaveable{mutableIntStateOf(0)}
+    val canContinue=when(step){4->checkedFirst&&checkedSecond;5->reading==1500;6->backupChoice==2;else->true}
+    Scaffold(topBar={TopAppBar(title={Text("Обучение")},actions={TextButton(onClick={onStep(-1)}){Text("Пропустить")}})},bottomBar={Surface{Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+            TextButton(enabled=step>0,onClick={onStep(step-1)}){Text("Назад")}
+            Text(if(practice)"Практика · "+(step-3)+" из 4" else "Основы · "+(step+1)+" из 4",style=MaterialTheme.typography.labelLarge)
+        }
+        if(step==0||step>=3)Button(enabled=canContinue,onClick={onStep(if(step==3||step==7)-1 else step+1)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(step==3||step==7)"Начать" else "Далее")}
     }}}){inset->
-        LazyColumn(Modifier.fillMaxSize().padding(inset),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(20.dp)){
-            item{LinearProgressIndicator(progress={(step+1)/4f},modifier=Modifier.fillMaxWidth())}
+        LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("tutorial-list"),state=tutorialList,contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
+            item{LinearProgressIndicator(progress={if(practice)(step-3)/4f else (step+1)/4f},modifier=Modifier.fillMaxWidth())}
             when(step){
                 0->item{Text("Всё важное — вовремя",style=MaterialTheme.typography.headlineMedium);Spacer(Modifier.height(12.dp));Text("Попробуй создать и выполнить тренировочное дело. Тренировка не попадёт в твои данные.")}
                 1->{
@@ -288,9 +300,38 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
                     item{Text("Отметь выполнение",style=MaterialTheme.typography.headlineMedium);Text("Нажми «Выполнено». Следующая дата рассчитается автоматически.")}
                     item{Card(border=BorderStroke(2.dp,primary)){TaskCard(demo,LocalDate.now(),onDone={onStep(3)},onMove={onStep(1)},onEdit={editor=true},onDelete={onStep(1)})}}
                 }
-                3->item{Text("Получилось!",style=MaterialTheme.typography.headlineMedium);Text("Дело выполнено. В настоящем приложении результат появится в истории, а новый срок — в списке дел.");Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(16.dp)){Text(demo.title,style=MaterialTheme.typography.titleMedium);Text("Выполнено сегодня");val next=Schedule.next(demo.rule(),demo.due?.let(LocalDate::parse),LocalDate.now());Text(if(next==null)"Дело отмечено в истории" else "Следующее выполнение: "+label(next.toString()))}};Text("Обучение можно повторить в меню «Ещё» или настройках.")}
+                3->item{Text("Получилось!",style=MaterialTheme.typography.headlineMedium);Text("Дело выполнено. В настоящем приложении результат появится в истории, а новый срок — в списке дел.");Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(16.dp)){Text(demo.title,style=MaterialTheme.typography.titleMedium);Text("Выполнено сегодня");val next=runCatching{Schedule.next(demo.rule(),demo.due?.let(LocalDate::parse),LocalDate.now())?.let(DataBounds::date)}.getOrNull();Text(if(next==null)"Дело отмечено в истории" else "Следующее выполнение: "+label(next.toString()))}};Text("Обучение можно повторить в меню «Ещё» или настройках.");OutlinedButton(onClick={onStep(4)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("tutorial-more")){Text("Попробовать другие функции")}}
+                4->{
+                    item{Text("Чек-лист внутри дела",style=MaterialTheme.typography.headlineMedium);Text("Например, уборка кухни состоит из нескольких действий. Отметь оба пункта, чтобы завершить тренировку.")}
+                    item{Card(border=BorderStroke(2.dp,primary)){Column(Modifier.fillMaxWidth().padding(12.dp)){
+                        Text("Уборка кухни",style=MaterialTheme.typography.titleMedium)
+                        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=checkedFirst,onCheckedChange={checkedFirst=it},modifier=Modifier.testTag("practice-check-first"));Text("Протереть стол",Modifier.weight(1f))}
+                        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=checkedSecond,onCheckedChange={checkedSecond=it},modifier=Modifier.testTag("practice-check-second"));Text("Вымыть раковину",Modifier.weight(1f))}
+                        Text("Отмечено: "+(if(checkedFirst)1 else 0).plus(if(checkedSecond)1 else 0)+" из 2")
+                    }}}
+                    item{Text("В настоящем деле чек-лист можно добавить в дополнительных настройках. После выполнения регулярного дела отметки сбрасываются.",style=MaterialTheme.typography.bodySmall)}
+                }
+                5->{
+                    item{Text("Обслуживание по счётчику",style=MaterialTheme.typography.headlineMedium);Text("Фильтр меняют каждые 500 км. Последнее обслуживание было на 1 000 км. Выбери показание, при котором пора менять фильтр.")}
+                    item{Card(border=BorderStroke(2.dp,primary)){Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        listOf(1300,1499,1500).forEach{value->OutlinedButton(onClick={reading=value},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("practice-reading-"+value)){Text((if(reading==value)"Выбрано: " else "")+value+" км")}}
+                        if(reading!=0){val remaining=CounterRule(1000,500).remaining(reading.toLong());Text(if(remaining==0L)"Пора обслужить. Следующий срок будет рассчитан от нового показания." else "Ещё не пора: осталось "+remaining+" км.",color=if(remaining==0L)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}
+                    }}}
+                    item{Text("Открой «Вещи», добавь объект со счётчиком, затем создай обслуживание. Можно сочетать срок и показание.",style=MaterialTheme.typography.bodySmall)}
+                }
+                6->{
+                    item{Text("Сохранение данных",style=MaterialTheme.typography.headlineMedium);Text("Ты меняешь телефон. Как перенести дела, историю и документы? Выбери действие.")}
+                    item{Card(border=BorderStroke(2.dp,primary)){Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        OutlinedButton(onClick={backupChoice=1},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("practice-backup-wrong")){Text("Просто удалить приложение")}
+                        OutlinedButton(onClick={backupChoice=2},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("practice-backup-right")){Text("Создать защищённую резервную копию")}
+                        if(backupChoice!=0)Text(if(backupChoice==2)"Верно. Сохрани файл вне приложения и запомни пароль. На новом телефоне выбери «Восстановить из файла»." else "При удалении приложения локальные данные исчезнут. Сначала нужна внешняя копия.",color=if(backupChoice==2)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    }}}
+                    item{Text("Это тренировочный пример. Файл не создаётся, реальные данные не меняются.",style=MaterialTheme.typography.bodySmall)}
+                }
+                7->item{Text("Можно начинать",style=MaterialTheme.typography.headlineMedium);Text("Теперь ты знаешь, как создавать дела, выполнять чек-листы, обслуживать вещи по счётчику и переносить данные.");Text("Подсказки в разделах помогут с календарём, гарантиями, статистикой и напоминаниями. Обучение можно повторить в настройках.")}
+
             }
         }
     }
-    if(editor)TaskEditor(initial=if(step==2)demo else null,onClose={editor=false},onSave={task->prefs.edit().putString("demo_title",task.title).putString("demo_mode",task.mode).putString("demo_anchor",task.anchor).putInt("demo_interval",task.interval).putString("demo_unit",task.unit).putString("demo_due",task.due).putString("demo_days",task.weekdays).apply();editor=false;onStep(2)})
+    if(editor)TaskEditor(initial=if(step==2)demo else null,onClose={editor=false},onSave={task->prefs.edit().putString("demo_title",task.title).putString("demo_mode",task.mode).putString("demo_anchor",task.anchor).putInt("demo_interval",task.interval).putString("demo_unit",task.unit).putString("demo_due",task.due).putBoolean("demo_without_due",task.due==null).putString("demo_days",task.weekdays).apply();editor=false;onStep(2)})
 }
