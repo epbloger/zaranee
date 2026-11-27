@@ -26,5 +26,7 @@ object ReminderPolicy {
         require(occurrence>=0&&minute in 0..1439&&leadDays in 0..365)
         return "$occurrence:$due:$minute:$leadDays"
     }
+    fun deliveryKey(identity:String,snoozeUntil:Instant?):String=identity+"|"+(snoozeUntil?.toEpochMilli()?.toString()?:"")
+    fun canAct(expected:String?,sent:String?,current:String):Boolean=expected!=null&&expected==sent&&expected==current
     fun snooze(now:Instant):Instant=now.plusSeconds(3600)
 }

@@ -30,4 +30,16 @@ class ReminderBoundaryTest{
         assertNotEquals(id,ReminderPolicy.identity(1,d,541,0))
         assertNotEquals(id,ReminderPolicy.identity(1,d,540,1))
     }
+
+    @Test fun staleOrRepeatedDeliveryCannotSnoozeAgain(){
+        val token=ReminderPolicy.identity(4,LocalDate.of(2026,11,28),540,0)
+        val original=ReminderPolicy.deliveryKey(token,null)
+        val later=ReminderPolicy.deliveryKey(token,Instant.parse("2026-11-28T10:00:00Z"))
+        assertTrue(ReminderPolicy.canAct(original,original,original))
+        assertFalse(ReminderPolicy.canAct(original,original,later))
+        assertFalse(ReminderPolicy.canAct(original,later,later))
+        assertFalse(ReminderPolicy.canAct(null,later,later))
+        assertFalse(ReminderPolicy.canAct(later,null,later))
+        assertTrue(ReminderPolicy.canAct(later,later,later))
+    }
 }

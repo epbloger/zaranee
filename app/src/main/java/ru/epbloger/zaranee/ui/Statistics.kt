@@ -40,9 +40,9 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
         OutlinedButton(enabled=task.counterStep==null,onClick={picker=true},modifier=Modifier.fillMaxWidth()){Text("Дата: "+dateLabel(date))}
         if(task.counterStep!=null)Text("Для обслуживания по счётчику используется сегодняшнее показание.",style=MaterialTheme.typography.bodySmall)
         if(!dateValid)Text("Выбери дату не позже сегодня и не раньше последнего выполнения.",color=MaterialTheme.colorScheme.error)
-        OutlinedTextField(cost,{cost=it},label={Text("Расходы, ₽ (необязательно)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null,supportingText={if(cost.isNotBlank()&&amount==null)Text("Укажи сумму, например 250,50")})
-        OutlinedTextField(duration,{duration=it},label={Text("Потрачено минут (необязательно)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=duration.isNotBlank()&&(minutes==null||minutes !in 1..1440),supportingText={Text("Без значения используем оценку: ${task.minutes} мин")})
-        OutlinedTextField(note,{note=it},label={Text("Заметка")},minLines=2,maxLines=4,isError=note.length>2000,supportingText={if(note.length>2000)Text("Не более 2000 символов")})
+        OutlinedTextField(cost,{cost=it.take(24)},label={Text("Расходы, ₽ (необязательно)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null,supportingText={if(cost.isNotBlank()&&amount==null)Text("Укажи сумму, например 250,50")})
+        OutlinedTextField(duration,{duration=it.take(12)},label={Text("Потрачено минут (необязательно)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=duration.isNotBlank()&&(minutes==null||minutes !in 1..1440),supportingText={Text("Без значения используем оценку: ${task.minutes} мин")})
+        OutlinedTextField(note,{note=it.take(2001)},label={Text("Заметка")},minLines=2,maxLines=4,isError=note.length>2000,supportingText={if(note.length>2000)Text("Не более 2000 символов")})
     }},confirmButton={Button(enabled=valid,onClick={onSave(parsed,amount,minutes,note)}){Text("Выполнено")}},dismissButton={TextButton(onClick=dismiss){Text("Отмена")}})
     if(discard)DiscardDraftDialog(onKeep={discard=false},onDiscard={discard=false;onClose()})
     if(picker){

@@ -34,7 +34,7 @@ internal object TemplateCatalog{
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Шаблоны",style=MaterialTheme.typography.headlineMedium)
         Text("${templates.size} готовых идей. Сроки можно изменить перед сохранением.")
-        OutlinedTextField(query,{query=it;limit=24},label={Text("Найти шаблон")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(query,{query=it.take(200);limit=24},label={Text("Найти шаблон")},singleLine=true,modifier=Modifier.fillMaxWidth())
         FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){(listOf("Все")+templates.map{it.category}.distinct()).forEach{c->FilterChip(selected=category==c,onClick={category=c;limit=24},label={Text(c)})}}
         if(selected.isNotEmpty())Button(onClick={confirm=true},modifier=Modifier.fillMaxWidth()){Text("Добавить выбранные · ${selected.size}")}
         filtered.take(limit).forEach{t->Card{Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){

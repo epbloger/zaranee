@@ -105,7 +105,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         Text("Мои вещи",style=MaterialTheme.typography.headlineMedium)
         Button(onClick={add=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Добавить вещь")}
         if(assets.isEmpty())Text("Добавь автомобиль, технику или другую вещь, чтобы вести историю обслуживания.")
-        if(assets.size>5)OutlinedTextField(assetQuery,{assetQuery=it;assetLimit=25},label={Text("Найти вещь")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        if(assets.size>5)OutlinedTextField(assetQuery,{assetQuery=it.take(200);assetLimit=25},label={Text("Найти вещь")},singleLine=true,modifier=Modifier.fillMaxWidth())
         if(assets.any{it.archived})FilterChip(selected=showArchived,onClick={showArchived=!showArchived;assetLimit=25},label={Text("Показать архивные")})
         if(assets.isNotEmpty()&&visibleAssets.isEmpty())Text("Нет подходящих вещей.")
         visibleAssets.take(assetLimit).forEach{a->
@@ -147,7 +147,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         var value by rememberSaveable{mutableStateOf(a.reading?.toString().orEmpty())}
         val parsed=value.toLongOrNull()
         val valid=parsed!=null&&parsed>=0&&(a.reading==null||parsed>=a.reading)
-        AlertDialog(onDismissRequest={readingId=null},title={Text("Новое показание")},text={OutlinedTextField(value,{value=it},label={Text(a.counterUnit)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=value.isNotBlank()&&!valid,supportingText={if(!valid&&value.isNotBlank())Text("Введи число не меньше предыдущего")})},confirmButton={Button(enabled=valid,onClick={action{if(dao.addReading(a.id,a.revision,parsed!!))readingId=null else error="Вещь уже изменена. Попробуй снова."}}){Text("Сохранить")}},dismissButton={TextButton(onClick={readingId=null}){Text("Отмена")}})
+        AlertDialog(onDismissRequest={readingId=null},title={Text("Новое показание")},text={OutlinedTextField(value,{value=it.take(24)},label={Text(a.counterUnit)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=value.isNotBlank()&&!valid,supportingText={if(!valid&&value.isNotBlank())Text("Введи число не меньше предыдущего")})},confirmButton={Button(enabled=valid,onClick={action{if(dao.addReading(a.id,a.revision,parsed!!))readingId=null else error="Вещь уже изменена. Попробуй снова."}}){Text("Сохранить")}},dismissButton={TextButton(onClick={readingId=null}){Text("Отмена")}})
     }
     notice?.let{message->AlertDialog(onDismissRequest={notice=null},title={Text("Готово")},text={Text(message)},confirmButton={TextButton(onClick={notice=null}){Text("Понятно")}})}
     error?.let{message->AlertDialog(onDismissRequest={error=null},title={Text("Не удалось выполнить действие")},text={Text(message)},confirmButton={TextButton(onClick={error=null}){Text("Понятно")}})}
@@ -174,15 +174,15 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var discard by rememberSaveable{mutableStateOf(false)}
     val dismiss={if(draft!=initialDraft)discard=true else onClose()}
     AlertDialog(onDismissRequest=dismiss,title={Text(if(initial==null)"Новая вещь" else "Редактировать вещь")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        OutlinedTextField(title,{title=it},label={Text("Название")},singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})
-        OutlinedTextField(model,{model=it},label={Text("Модель (необязательно)")},singleLine=true)
-        OutlinedTextField(serial,{serial=it},label={Text("Серийный номер")},singleLine=true)
-        OutlinedTextField(cost,{cost=it},label={Text("Стоимость покупки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null)
-        OutlinedTextField(notes,{notes=it},label={Text("Заметки")},minLines=2,maxLines=4)
+        OutlinedTextField(title,{title=it.take(201)},label={Text("Название")},singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})
+        OutlinedTextField(model,{model=it.take(201)},label={Text("Модель (необязательно)")},singleLine=true,isError=model.length>200,supportingText={if(model.length>200)Text("Не более 200 символов")})
+        OutlinedTextField(serial,{serial=it.take(201)},label={Text("Серийный номер")},singleLine=true,isError=serial.length>200,supportingText={if(serial.length>200)Text("Не более 200 символов")})
+        OutlinedTextField(cost,{cost=it.take(24)},label={Text("Стоимость покупки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null)
+        OutlinedTextField(notes,{notes=it.take(2001)},label={Text("Заметки")},minLines=2,maxLines=4,isError=notes.length>2000,supportingText={if(notes.length>2000)Text("Не более 2000 символов")})
         OutlinedButton(onClick={picker=1}){Text("Куплена: "+(bought?:"не указано"))}
         OutlinedButton(onClick={picker=2}){Text("Гарантия до: "+(warranty?:"не указано"))}
-        if(initial==null)OutlinedTextField(unit,{unit=it;if(it.isBlank())reading=""},label={Text("Счётчик, например км")},singleLine=true,isError=unit.length>40,supportingText={if(unit.length>40)Text("Не более 40 символов")})
-        if(initial==null&&unit.isNotBlank())OutlinedTextField(reading,{reading=it},label={Text("Текущее показание")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=parsed==null||parsed<0)
+        if(initial==null)OutlinedTextField(unit,{unit=it.take(41);if(it.isBlank())reading=""},label={Text("Счётчик, например км")},singleLine=true,isError=unit.length>40,supportingText={if(unit.length>40)Text("Не более 40 символов")})
+        if(initial==null&&unit.isNotBlank())OutlinedTextField(reading,{reading=it.take(24)},label={Text("Текущее показание")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=parsed==null||parsed<0)
     }},confirmButton={Button(enabled=valid,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed,revision=revision,serial=serial.trim(),purchaseCostMinor=amount,notes=notes.trim()))}){Text("Сохранить")}},dismissButton={TextButton(onClick=dismiss){Text("Отмена")}})
     if(discard)DiscardDraftDialog(onKeep={discard=false},onDiscard={discard=false;onClose()})
     if(picker!=0){
