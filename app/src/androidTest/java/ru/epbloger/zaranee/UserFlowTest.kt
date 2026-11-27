@@ -23,9 +23,14 @@ class UserFlowTest{
         compose.setContent{ZaraneeApp(db.tasks())}
     }
     @After fun close(){db.close()}
+    private fun clickAdd(tag:String){
+        compose.onNodeWithText("Добавить дело",useUnmergedTree=true).assertIsDisplayed()
+        compose.onNodeWithTag(tag).assertIsDisplayed().assertHasClickAction().assertContentDescriptionEquals("Добавить дело").performClick()
+    }
     @Test fun guidedPracticeNeverPersistsDemoData(){
         compose.onNodeWithText("Далее").performClick()
-        compose.onNodeWithText("Добавить дело").performClick()
+        compose.onNodeWithText("Создай первое дело").assertIsDisplayed()
+        clickAdd("tutorial-add-task")
         compose.onNodeWithTag("task-title").performTextInput("Тренировочное дело")
         compose.onNodeWithTag("task-save").performClick()
         compose.onNodeWithTag("task-done").performClick()
@@ -37,18 +42,21 @@ class UserFlowTest{
     }
     @Test fun skipGuideAndCreateRealTask(){
         compose.onNodeWithText("Пропустить").performClick()
-        compose.onNodeWithText("Добавить дело").performClick()
+        compose.onNodeWithText("Мои дела").assertIsDisplayed()
+        clickAdd("main-add-task")
         compose.onNodeWithTag("task-title").performTextInput("Проверить фильтр")
         compose.onNodeWithTag("task-save").performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
-        compose.onNodeWithTag("task-done").performClick()
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("task-done"))
+        compose.onNodeWithTag("task-done").assertIsDisplayed().assertHasClickAction().performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==1}}
         assertEquals("Проверить фильтр",runBlocking{db.tasks().snapshot().tasks.single().title})
     }
 
     @Test fun changedDraftRequiresExplicitDiscard(){
         compose.onNodeWithText("Пропустить").performClick()
-        compose.onNodeWithText("Добавить дело").performClick()
+        compose.onNodeWithText("Мои дела").assertIsDisplayed()
+        clickAdd("main-add-task")
         compose.onNodeWithTag("task-title").performTextInput("Черновик")
         compose.onNodeWithText("Отмена").performClick()
         compose.onNodeWithText("Выйти без сохранения?").assertIsDisplayed()
