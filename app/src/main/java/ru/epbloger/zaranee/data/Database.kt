@@ -12,7 +12,7 @@ import ru.epbloger.zaranee.backup.BackupSnapshot
 
 @Entity(tableName="tasks")
 @Serializable
-data class Task(@PrimaryKey val id:String=UUID.randomUUID().toString(), val title:String, val mode:String, val anchor:String, val interval:Int, val unit:String, val due:String?, val category:String="Без категории", val minutes:Int=10, val revision:Long=0, val deleted:Boolean=false, val closed:Boolean=false, val weekdays:String="", val assetId:String?=null, val counterStep:Long?=null, val counterBase:Long?=null,val paused:Boolean=false) {
+data class Task(@PrimaryKey val id:String=UUID.randomUUID().toString(), val title:String, val mode:String, val anchor:String, val interval:Int, val unit:String, val due:String?, val category:String="Без категории", val minutes:Int=10, val revision:Long=0, val deleted:Boolean=false, val closed:Boolean=false, val weekdays:String="", val assetId:String?=null, val counterStep:Long?=null, val counterBase:Long?=null,val paused:Boolean=false,val reminderMinute:Int?=null,val reminderLeadDays:Int=0) {
     fun rule()=Rule(Mode.valueOf(mode),LocalDate.parse(anchor),interval,UnitOfTime.valueOf(unit),weekdays.split(",").mapNotNull{it.toIntOrNull()}.toSet())
 }
 @Entity(tableName="completions", indices=[Index("taskId")])
@@ -71,11 +71,15 @@ abstract class TaskDao {
         importAssets(replacement.assets);importTasks(replacement.tasks);importReadings(replacement.readings);importCompletions(replacement.completions)
         require(snapshot().normalized()==replacement.normalized()){"Backup restore verification failed"}
     }
+    @Query("SELECT * FROM tasks WHERE deleted=0 AND closed=0 AND paused=0 AND reminderMinute IS NOT NULL AND due IS NOT NULL") abstract suspend fun individualReminderTasks():List<Task>
     @Query("SELECT * FROM tasks WHERE id=:id") abstract suspend fun get(id:String):Task?
     @Query("SELECT * FROM completions WHERE id=:id") abstract suspend fun getCompletion(id:String):Completion?
     @Insert protected abstract suspend fun insertTask(task:Task)
     @Transaction open suspend fun insert(task:Task){require(task.title.isNotBlank()&&task.title.length<=200&&task.minutes in 1..1440);task.rule();validateLink(task);insertTask(task)}
     private suspend fun validateLink(task:Task){
+        require(task.reminderMinute==null||task.reminderMinute in 0..1439)
+        require(task.reminderLeadDays in 0..365)
+        require(task.reminderMinute!=null||task.reminderLeadDays==0)
         val asset=task.assetId?.let{requireNotNull(getAsset(it))}
         if(task.counterStep!=null){require(asset?.reading!=null && task.counterBase!=null && task.counterStep>0 && task.counterBase>=0 && task.counterBase<=asset.reading);Math.addExact(task.counterBase,task.counterStep)}else require(task.counterBase==null)
     }

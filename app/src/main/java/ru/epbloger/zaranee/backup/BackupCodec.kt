@@ -61,6 +61,8 @@ object BackupCodec {
         for(t in s.tasks){
             title(t.title);date(t.anchor);date(t.due);t.rule()
             require(t.minutes in 1..1440&&t.revision>=0)
+            require(t.reminderMinute==null||t.reminderMinute in 0..1439)
+            require(t.reminderLeadDays in 0..365&&(t.reminderMinute!=null||t.reminderLeadDays==0))
             val a=t.assetId?.let{requireNotNull(assetMap[it])}
             if(t.counterStep!=null){
                 val reading=requireNotNull(a?.reading)

@@ -1,6 +1,7 @@
 package ru.epbloger.zaranee.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,6 +51,7 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
         val context=LocalContext.current
         val templates=remember{TemplateCatalog.load(context)}
         val completedHistory=history.filterNot{it.skipped}
+        LaunchedEffect(tasks,assets){Reminders.refresh(context)}
         val prefs=remember{context.getSharedPreferences("tutorial",0)}
         var guide by rememberSaveable{mutableIntStateOf(if(prefs.getBoolean("done",false)) -1 else prefs.getInt("step",0).coerceIn(0,3))}
         fun changeGuide(step:Int){guide=step;prefs.edit().putInt("step",step).putBoolean("done",step<0).apply()}
@@ -104,11 +106,14 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
         if(freeTime)FreeTimeDialog(tasks,assets,today,onClose={freeTime=false},onTask={id->freeTime=false;editId=id;templateId=null;newAssetId=null;editor=true})
         if(reminderDialog){
             var enabled by remember{mutableStateOf(Reminders.enabled(context))}
-            val allowed=remember(permissionRefresh){Reminders.allowed(context)}
+            var allowed by remember(permissionRefresh){mutableStateOf(Reminders.allowed(context))}
+            LifecycleResumeEffect(Unit){allowed=Reminders.allowed(context);onPauseOrDispose{}}
+            var hideDetails by remember{mutableStateOf(Reminders.hideDetails(context))}
             AlertDialog(onDismissRequest={reminderDialog=false},title={Text("Напоминания")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Ежедневная сводка дел около 9:00. Android может задержать доставку при энергосбережении.")
+                Text("Ежедневная сводка около 9:00 и личные напоминания в каждом деле. Android может задержать доставку при энергосбережении.")
                 Text(if(allowed)"Уведомления разрешены" else "Уведомления отключены",color=if(allowed)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Ежедневная сводка",Modifier.weight(1f));Switch(checked=enabled,onCheckedChange={enabled=it;Reminders.setEnabled(context,it)})}
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Скрывать названия в уведомлениях",Modifier.weight(1f));Switch(checked=hideDetails,onCheckedChange={hideDetails=it;Reminders.setHideDetails(context,it)})}
                 if(!allowed)OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33)permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)else Reminders.openSettings(context)}){Text("Разрешить уведомления")}
                 OutlinedButton(onClick={Reminders.openSettings(context)}){Text("Настройки телефона")}
                 OutlinedButton(enabled=allowed,onClick={Reminders.test(context)}){Text("Проверить уведомление")}
@@ -158,22 +163,29 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
     val counter=counterStep.toLongOrNull()
     val baseline=if(initial?.assetId==assetId&&initial?.counterStep==counter)initial?.counterBase else asset?.reading
     val counterValid=counterStep.isBlank()||(counter!=null&&counter>0&&baseline!=null&&asset?.reading!=null&&mode!=Mode.ONCE.name&&runCatching{Math.addExact(baseline,counter)}.isSuccess)
+    var reminderOn by rememberSaveable{mutableStateOf(initial?.reminderMinute!=null)}
+    var reminderTime by rememberSaveable{mutableStateOf(initial?.reminderMinute?.let{String.format(Locale.ROOT,"%02d:%02d",it/60,it%60)}?:"09:00")}
+    var reminderLead by rememberSaveable{mutableStateOf((initial?.reminderLeadDays?:0).toString())}
+    val reminderMinute=ru.epbloger.zaranee.domain.ReminderPolicy.parseTime(reminderTime)
+    val lead=reminderLead.toIntOrNull()
+    val reminderValid=!reminderOn||mode==Mode.UNSCHEDULED.name||(reminderMinute!=null&&lead!=null&&lead in 0..365)
     var advanced by rememberSaveable{mutableStateOf(initial!=null||defaultAssetId!=null)}
     var picker by rememberSaveable{mutableStateOf(false)}
     val parsed=runCatching{LocalDate.parse(date)}.getOrNull()
     val n=count.toIntOrNull();val m=minutes.toIntOrNull()
     val weekdays=days.split(",").mapNotNull{it.toIntOrNull()}.toSet()
     val repeating=mode==Mode.RELATIVE.name||mode==Mode.FIXED.name
-    val valid=title.isNotBlank()&&title.length<=200&&parsed!=null&&(!repeating||(n!=null&&n in 1..3650))&&m!=null&&m in 1..1440&&(mode!=Mode.WEEKDAYS.name||weekdays.isNotEmpty())&&counterValid
+    val valid=title.isNotBlank()&&title.length<=200&&parsed!=null&&(!repeating||(n!=null&&n in 1..3650))&&m!=null&&m in 1..1440&&(mode!=Mode.WEEKDAYS.name||weekdays.isNotEmpty())&&counterValid&&reminderValid
     AlertDialog(onDismissRequest=onClose,title={Text(if(creating)"Новое дело" else "Редактировать дело")},text={LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
         item{OutlinedTextField(title,{title=it},label={Text("Название")},modifier=Modifier.fillMaxWidth().testTag("task-title"),singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})}
         item{Text("Когда повторять?");FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(Mode.RELATIVE to "От выполнения",Mode.FIXED to "По расписанию",Mode.ONCE to "Один раз",Mode.UNSCHEDULED to "Без срока",Mode.WEEKDAYS to "Дни недели",Mode.MONTH_DAY to "Каждый месяц",Mode.YEARLY to "Каждый год").forEach{(v,s)->FilterChip(selected=mode==v.name,onClick={mode=v.name},label={Text(s)})}}}
         if(repeating){item{OutlinedTextField(count,{count=it},label={Text("Интервал")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true);FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(UnitOfTime.DAY to "Дни",UnitOfTime.WEEK to "Недели",UnitOfTime.MONTH to "Месяцы",UnitOfTime.YEAR to "Годы").forEach{(v,s)->FilterChip(selected=unit==v.name,onClick={unit=v.name},label={Text(s)})}}}}
         if(mode==Mode.WEEKDAYS.name)item{FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEachIndexed{i,s->FilterChip(selected=i+1 in weekdays,onClick={days=(if(i+1 in weekdays)weekdays-(i+1) else weekdays+(i+1)).sorted().joinToString(",")},label={Text(s)})}}}
         if(mode!=Mode.UNSCHEDULED.name)item{OutlinedButton(onClick={picker=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Event,null);Spacer(Modifier.width(8.dp));Text("Первый срок: ${label(date)}")}}
+        if(mode!=Mode.UNSCHEDULED.name)item{Row(verticalAlignment=Alignment.CenterVertically){Text("Личное напоминание",Modifier.weight(1f));Switch(checked=reminderOn,onCheckedChange={reminderOn=it})};if(reminderOn){OutlinedTextField(reminderTime,{reminderTime=it},label={Text("Время, ЧЧ:ММ")},singleLine=true,isError=reminderMinute==null,supportingText={if(reminderMinute==null)Text("Например, 09:30")});OutlinedTextField(reminderLead,{reminderLead=it},label={Text("За сколько дней до срока")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=lead==null||lead !in 0..365,supportingText={Text("0 — в день выполнения")})}}
         item{TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Скрыть дополнительные параметры" else "Дополнительные параметры")}}
         if(advanced){if(assets.isNotEmpty())item{Text("Связать с вещью");FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){FilterChip(selected=assetId==null,onClick={assetId=null;counterStep=""},label={Text("Без вещи")});assets.filter{!it.archived||it.id==assetId}.forEach{a->FilterChip(selected=assetId==a.id,onClick={assetId=a.id;counterStep=""},label={Text(a.title)})}};if(asset?.reading!=null){OutlinedTextField(counterStep,{counterStep=it},label={Text("Повторять через, "+asset.counterUnit)},supportingText={Text("Необязательно. Оставь пустым для расписания по дате.")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=!counterValid,singleLine=true)}};item{OutlinedTextField(category,{category=it},label={Text("Категория (необязательно)")},singleLine=true)};item{OutlinedTextField(minutes,{minutes=it},label={Text("Примерно минут")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=m==null||m !in 1..1440)}}
-    }},confirmButton={Button(modifier=Modifier.testTag("task-save"),enabled=valid,onClick={if(valid){val r=Rule(Mode.valueOf(mode),parsed!!,if(repeating)n!! else 1,UnitOfTime.valueOf(unit),weekdays);val same=initial?.rule()==r;val due=if(same)initial?.due else Schedule.first(r)?.toString();val base=initial?.copy(id=draftId,revision=draftRevision)?:Task(id=draftId,title=title,mode=mode,anchor=date,interval=r.interval,unit=unit,due=due);onSave(base.copy(title=title.trim(),mode=mode,anchor=date,interval=r.interval,unit=unit,due=due,category=category.trim().ifBlank{"Без категории"},minutes=m!!,weekdays=days,closed=if(same)base.closed else false,assetId=assetId,counterStep=counter,counterBase=if(counter!=null)baseline else null))}}){Text("Сохранить")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}})
+    }},confirmButton={Button(modifier=Modifier.testTag("task-save"),enabled=valid,onClick={if(valid){val r=Rule(Mode.valueOf(mode),parsed!!,if(repeating)n!! else 1,UnitOfTime.valueOf(unit),weekdays);val same=initial?.rule()==r;val due=if(same)initial?.due else Schedule.first(r)?.toString();val base=initial?.copy(id=draftId,revision=draftRevision)?:Task(id=draftId,title=title,mode=mode,anchor=date,interval=r.interval,unit=unit,due=due);onSave(base.copy(title=title.trim(),mode=mode,anchor=date,interval=r.interval,unit=unit,due=due,category=category.trim().ifBlank{"Без категории"},minutes=m!!,weekdays=days,closed=if(same)base.closed else false,assetId=assetId,counterStep=counter,counterBase=if(counter!=null)baseline else null,reminderMinute=if(reminderOn&&mode!=Mode.UNSCHEDULED.name)reminderMinute else null,reminderLeadDays=if(reminderOn&&mode!=Mode.UNSCHEDULED.name)lead!! else 0))}}){Text("Сохранить")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}})
     if(picker){
         val state=rememberDatePickerState(initialSelectedDateMillis=parsed?.atStartOfDay(java.time.ZoneOffset.UTC)?.toInstant()?.toEpochMilli())
         DatePickerDialog(onDismissRequest={picker=false},confirmButton={TextButton(enabled=state.selectedDateMillis!=null,onClick={state.selectedDateMillis?.let{date=java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()};picker=false}){Text("Выбрать")}},dismissButton={TextButton(onClick={picker=false}){Text("Отмена")}}){DatePicker(state)}
