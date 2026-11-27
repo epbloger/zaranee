@@ -14,15 +14,21 @@ import ru.epbloger.zaranee.ui.ZaraneeApp
 
 @RunWith(AndroidJUnit4::class)
 class UserFlowTest{
-    @get:Rule val compose=createComposeRule()
+    private val compose=createComposeRule()
     private lateinit var db:ZaraneeDb
+    // The database must outlive the Compose rule, including disposal of Room Flow collectors.
+    private val databaseResource=object:org.junit.rules.ExternalResource(){
+        override fun before(){
+            val context=InstrumentationRegistry.getInstrumentation().targetContext
+            context.getSharedPreferences("tutorial",0).edit().clear().commit()
+            db=Room.inMemoryDatabaseBuilder(context,ZaraneeDb::class.java).build()
+        }
+        override fun after(){db.close()}
+    }
+    @get:Rule val rules:org.junit.rules.RuleChain=org.junit.rules.RuleChain.outerRule(databaseResource).around(compose)
     @Before fun setUp(){
-        val context=InstrumentationRegistry.getInstrumentation().targetContext
-        context.getSharedPreferences("tutorial",0).edit().clear().commit()
-        db=Room.inMemoryDatabaseBuilder(context,ZaraneeDb::class.java).build()
         compose.setContent{ZaraneeApp(db.tasks())}
     }
-    @After fun close(){db.close()}
     private fun clickAdd(tag:String){
         compose.onNodeWithText("Добавить дело",useUnmergedTree=true).assertIsDisplayed()
         compose.onNodeWithTag(tag).assertIsDisplayed().assertHasClickAction().assertContentDescriptionEquals("Добавить дело").performClick()
@@ -102,5 +108,19 @@ class UserFlowTest{
         assertTrue(snapshot.assets.isEmpty())
         assertTrue(snapshot.completions.isEmpty())
         assertTrue(snapshot.readings.isEmpty())
+    }
+    @Test fun activeHistoryAndTrashObserversSurviveUntilUiDisposal(){
+        compose.onNodeWithText("Пропустить").performClick()
+        clickAdd("main-add-task")
+        compose.onNodeWithTag("task-title").performTextInput("Проверка наблюдателей")
+        compose.onNodeWithTag("task-save").performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("task-done"))
+        compose.onNodeWithTag("task-done").performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==1}}
+        compose.onNodeWithContentDescription("Ещё").performClick()
+        compose.onNodeWithText("Корзина").performClick()
+        compose.waitForIdle()
+        assertEquals(1,runBlocking{db.tasks().snapshot().completions.size})
     }
 }
