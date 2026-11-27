@@ -5,8 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
     id("org.jetbrains.kotlin.kapt")
 }
-val bannerId = providers.gradleProperty("zaraneeBannerId").orElse("").get().trim()
-require(bannerId.isEmpty() || Regex("R-M-[0-9]+-[0-9]+").matches(bannerId)) { "Use a dedicated ZARANEE RSYA banner ID" }
+// Production block belongs only to ZARANEE. Debug always uses Yandex demo inventory.
+val bannerId = "R-M-20526394-1"
 android {
     namespace = "ru.epbloger.zaranee"
     compileSdk = 36
