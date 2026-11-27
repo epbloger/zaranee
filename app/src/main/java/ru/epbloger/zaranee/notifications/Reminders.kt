@@ -13,6 +13,8 @@ import android.net.Uri
 import java.util.concurrent.TimeUnit
 import java.time.LocalDateTime
 import ru.epbloger.zaranee.domain.ReminderPolicy
+import ru.epbloger.zaranee.security.LockStore
+import ru.epbloger.zaranee.widgets.WidgetController
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,7 +32,13 @@ object Reminders {
     private val dailyLock=Mutex()
     private fun prefs(c:Context)=c.getSharedPreferences("reminders",Context.MODE_PRIVATE)
     fun enabled(c:Context)=prefs(c).getBoolean("enabled",true)
-    fun hideDetails(c:Context)=prefs(c).getBoolean("private",false)
+    fun hideDetails(c:Context)=LockStore.enabled(c)||prefs(c).getBoolean("private",false)
+    fun epoch(c:Context)=prefs(c).getLong("epoch",0)
+    fun protectionChanged(c:Context){val nm=c.getSystemService(NotificationManager::class.java);nm.cancel(ID);nm.activeNotifications.filter{it.id==PERSONAL_ID}.forEach{nm.cancel(it.tag,PERSONAL_ID)};WidgetController.redact(c);refresh(c)}
+    suspend fun <T> replaceData(c:Context,block:suspend ()->T):T=deliveryLock.withLock{dailyLock.withLock{
+        val p=prefs(c);val edit=p.edit().putLong("epoch",epoch(c)+1).remove("last");p.all.keys.filter{it.startsWith("sent:")||it.startsWith("snooze:")}.forEach{edit.remove(it)};require(edit.commit());protectionChanged(c);block()
+    }}
+    suspend fun guardedAction(c:Context,expectedEpoch:Long,block:suspend ()->Unit)=deliveryLock.withLock{if(epoch(c)==expectedEpoch&&!LockStore.enabled(c))block()}
     fun setHideDetails(c:Context,value:Boolean){prefs(c).edit().putBoolean("private",value).apply();if(value){val nm=c.getSystemService(NotificationManager::class.java);nm.cancel(ID);nm.activeNotifications.filter{it.id==PERSONAL_ID}.forEach{nm.cancel(it.tag,PERSONAL_ID)}};refresh(c)}
     fun refresh(c:Context){WorkManager.getInstance(c.applicationContext).enqueueUniqueWork("reminder-refresh",ExistingWorkPolicy.APPEND_OR_REPLACE,OneTimeWorkRequestBuilder<ReminderWorker>().build())}
     fun allowed(c:Context):Boolean {
@@ -74,7 +82,7 @@ object Reminders {
             prefs(c).edit().putString("last",today).apply()
     }
     private fun personalAction(c:Context,id:String,revision:Long,action:String):PendingIntent{
-        val intent=Intent(c,ReminderActionReceiver::class.java).setAction(action).setData(Uri.Builder().scheme("zaranee").authority("reminder").appendPath(id).appendPath(revision.toString()).appendPath(action).build()).putExtra("id",id).putExtra("revision",revision)
+        val intent=Intent(c,ReminderActionReceiver::class.java).setAction(action).setData(Uri.Builder().scheme("zaranee").authority("reminder").appendPath(id).appendPath(revision.toString()).appendPath(epoch(c).toString()).appendPath(action).build()).putExtra("id",id).putExtra("revision",revision).putExtra("epoch",epoch(c))
         return PendingIntent.getBroadcast(c,0,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
     internal suspend fun personal(c:Context)=deliveryLock.withLock{
@@ -118,14 +126,14 @@ object Reminders {
             try{manager.notify(t.id,PERSONAL_ID,notification.build());p.edit().putString("sent:"+t.id,deliveryKey).apply()}catch(_:SecurityException){}
         }
     }
-    internal suspend fun action(c:Context,id:String,revision:Long,action:String?){
+    internal suspend fun action(c:Context,id:String,revision:Long,action:String?,expectedEpoch:Long)=guardedAction(c,expectedEpoch){
         val dao=DatabaseHolder.get(c.applicationContext as Application).tasks()
-        val task=dao.get(id)?:return
-        if(task.revision!=revision||task.deleted||task.closed||task.paused||task.reminderMinute==null)return
+        val task=dao.get(id)?:return@guardedAction
+        if(task.revision!=revision||task.deleted||task.closed||task.paused||task.reminderMinute==null||hideDetails(c))return@guardedAction
         when(action){
             "complete"->dao.complete(id,revision,LocalDate.now())
             "snooze"->prefs(c).edit().putString("snooze:"+id,revision.toString()+"|"+LocalDateTime.now().plusHours(1)).apply()
-            else->return
+            else->return@guardedAction
         }
         c.getSystemService(NotificationManager::class.java).cancel(id,PERSONAL_ID)
         refresh(c)
@@ -148,6 +156,7 @@ class RescheduleReceiver:BroadcastReceiver(){
 class ReminderWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
     override suspend fun doWork():Result=try{
         Reminders.personal(applicationContext)
+        WidgetController.update(applicationContext)
         if(LocalDateTime.now().hour>=9)Reminders.deliver(applicationContext)
         Result.success()
     }catch(e:CancellationException){throw e}catch(e:Exception){Result.retry()}
@@ -158,7 +167,7 @@ class ReminderActionReceiver:BroadcastReceiver(){
         val revision=intent.getLongExtra("revision",-1)
         val pending=goAsync()
         CoroutineScope(Dispatchers.IO).launch{
-            try{Reminders.action(context,id,revision,intent.action)}catch(e:CancellationException){throw e}catch(_:Exception){}finally{pending.finish()}
+            try{Reminders.action(context,id,revision,intent.action,intent.getLongExtra("epoch",-1))}catch(e:CancellationException){throw e}catch(_:Exception){}finally{pending.finish()}
         }
     }
 }

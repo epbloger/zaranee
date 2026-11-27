@@ -1,20 +1,43 @@
 package ru.epbloger.zaranee
+
 import android.app.Application
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.room.Room
 import ru.epbloger.zaranee.notifications.Reminders
 import ru.epbloger.zaranee.data.ZaraneeDb
 import ru.epbloger.zaranee.ui.ZaraneeApp
-class MainActivity : ComponentActivity() {
+import ru.epbloger.zaranee.ui.ZaraneeTheme
+import ru.epbloger.zaranee.security.LockStore
+import ru.epbloger.zaranee.security.PinScreen
+
+class MainActivity : FragmentActivity() {
+    private var unlocked by mutableStateOf(false)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        unlocked=!LockStore.enabled(this)
+        updateProtection()
         val db=DatabaseHolder.get(application)
         Reminders.schedule(this)
-        setContent { ZaraneeApp(db.tasks()) }
+        setContent {
+            val holder=rememberSaveableStateHolder()
+            if(unlocked)holder.SaveableStateProvider("main"){ZaraneeApp(db.tasks(),onLockChanged={updateProtection();Reminders.protectionChanged(this)})}
+            else ZaraneeTheme{PinScreen(this,onUnlock={unlocked=true})}
+        }
+    }
+    private fun updateProtection(){
+        if(LockStore.enabled(this))window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+    override fun onStop(){
+        super.onStop()
+        if(!isChangingConfigurations&&LockStore.enabled(this))unlocked=false
     }
 }
 object DatabaseHolder {

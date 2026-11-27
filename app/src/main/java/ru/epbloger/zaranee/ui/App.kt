@@ -36,9 +36,10 @@ private val Dark=darkColorScheme(primary=Color(0xFFA9C4E6),onPrimary=Color(0xFF2
 private val fmt=DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))
 private fun label(date:String?):String= date?.let{LocalDate.parse(it).format(fmt)} ?: "Без срока"
 private fun status(t:Task,today:LocalDate):String = if(t.paused) "На паузе" else if(t.closed) "Завершено" else t.due?.let { val d=LocalDate.parse(it); when { d<today -> "Просрочено · ${java.time.temporal.ChronoUnit.DAYS.between(d,today)} дн."; d==today -> "Сегодня"; else -> label(it) } } ?: "Без срока"
+@Composable fun ZaraneeTheme(content:@Composable ()->Unit){MaterialTheme(colorScheme=if(isSystemInDarkTheme())Dark else Light,content=content)}
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
-@Composable fun ZaraneeApp(dao:TaskDao){
-    MaterialTheme(colorScheme=if(isSystemInDarkTheme()) Dark else Light){
+@Composable fun ZaraneeApp(dao:TaskDao,onLockChanged:()->Unit={}){
+    ZaraneeTheme{
         val tasks by dao.observe().collectAsStateWithLifecycle(initialValue=emptyList())
         val trash by dao.trash().collectAsStateWithLifecycle(initialValue=emptyList())
         val history by dao.history().collectAsStateWithLifecycle(initialValue=emptyList())
@@ -73,9 +74,10 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
         val snack=remember{SnackbarHostState()}
         fun runAction(action:suspend ()->Unit){scope.launch{try{action()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){snack.showSnackbar("Не удалось сохранить изменения. Попробуй ещё раз.")}}}
         if(guide>=0){Tutorial(guide,::changeGuide)}else{
-        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};Box{IconButton(onClick={more=true}){Icon(Icons.Default.MoreVert,"Ещё")};DropdownMenu(expanded=more,onDismissRequest={more=false}){DropdownMenuItem(text={Text("История")},onClick={more=false;historyId=null;tab=4});DropdownMenuItem(text={Text("Корзина")},onClick={more=false;tab=5});DropdownMenuItem(text={Text("Резервные копии")},onClick={more=false;tab=6});DropdownMenuItem(text={Text("Шаблоны")},onClick={more=false;tab=7});DropdownMenuItem(text={Text("Обучение")},onClick={more=false;changeGuide(0)})}}})},snackbarHost={SnackbarHost(snack)},bottomBar={NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(onClick={editId=null;newAssetId=null;templateId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
+        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};Box{IconButton(onClick={more=true}){Icon(Icons.Default.MoreVert,"Ещё")};DropdownMenu(expanded=more,onDismissRequest={more=false}){DropdownMenuItem(text={Text("История")},onClick={more=false;historyId=null;tab=4});DropdownMenuItem(text={Text("Корзина")},onClick={more=false;tab=5});DropdownMenuItem(text={Text("Резервные копии")},onClick={more=false;tab=6});DropdownMenuItem(text={Text("Шаблоны")},onClick={more=false;tab=7});DropdownMenuItem(text={Text("Защита")},onClick={more=false;tab=8});DropdownMenuItem(text={Text("Обучение")},onClick={more=false;changeGuide(0)})}}})},snackbarHost={SnackbarHost(snack)},bottomBar={NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(onClick={editId=null;newAssetId=null;templateId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
             LazyColumn(Modifier.fillMaxSize().padding(inset),contentPadding=PaddingValues(16.dp,12.dp,16.dp,100.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 when(tab){
+                    8->{item{ru.epbloger.zaranee.security.LockSettingsPanel(onLockChanged)}}
                     7->{item{TemplatePanel(templates,onPick={templateId=it.id;editId=null;newAssetId=null;editor=true},onBulk={selected->runAction{dao.insertMany(selected.map{it.toTask(today)});tab=0;snack.showSnackbar("Дела добавлены")}})}}
                     6->{item{ru.epbloger.zaranee.backup.BackupPanel(dao)}}
                     1->{item{CalendarPanel(tasks,assets,today){id->editId=id;newAssetId=null;templateId=null;editor=true}}}
@@ -112,12 +114,13 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
             var enabled by remember{mutableStateOf(Reminders.enabled(context))}
             var allowed by remember(permissionRefresh){mutableStateOf(Reminders.allowed(context))}
             LifecycleResumeEffect(Unit){allowed=Reminders.allowed(context);onPauseOrDispose{}}
+            val locked=ru.epbloger.zaranee.security.LockStore.enabled(context)
             var hideDetails by remember{mutableStateOf(Reminders.hideDetails(context))}
             AlertDialog(onDismissRequest={reminderDialog=false},title={Text("Напоминания")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("Ежедневная сводка около 9:00 и личные напоминания в каждом деле. Android может задержать доставку при энергосбережении.")
                 Text(if(allowed)"Уведомления разрешены" else "Уведомления отключены",color=if(allowed)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Ежедневная сводка",Modifier.weight(1f));Switch(checked=enabled,onCheckedChange={enabled=it;Reminders.setEnabled(context,it)})}
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Скрывать названия в уведомлениях",Modifier.weight(1f));Switch(checked=hideDetails,onCheckedChange={hideDetails=it;Reminders.setHideDetails(context,it)})}
+                Row(verticalAlignment=Alignment.CenterVertically){Text(if(locked)"Названия скрыты защитой PIN" else "Скрывать названия в уведомлениях",Modifier.weight(1f));Switch(checked=hideDetails,enabled=!locked,onCheckedChange={hideDetails=it;Reminders.setHideDetails(context,it)})}
                 if(!allowed)OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33)permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)else Reminders.openSettings(context)}){Text("Разрешить уведомления")}
                 OutlinedButton(onClick={Reminders.openSettings(context)}){Text("Настройки телефона")}
                 OutlinedButton(enabled=allowed,onClick={Reminders.test(context)}){Text("Проверить уведомление")}
