@@ -13,6 +13,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.epbloger.zaranee.domain.BackupEncryption
+import ru.epbloger.zaranee.domain.FileIntegrity
+import android.content.ContentResolver
+import android.net.Uri
 import ru.epbloger.zaranee.ui.rememberDocumentRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -21,6 +24,11 @@ import ru.epbloger.zaranee.data.TaskDao
 import ru.epbloger.zaranee.notifications.Reminders
 import java.io.File
 import java.time.LocalDate
+
+private fun writeVerified(resolver:ContentResolver,uri:Uri,bytes:ByteArray){
+    requireNotNull(resolver.openOutputStream(uri,"wt")).use{it.write(bytes);it.flush()}
+    require(requireNotNull(resolver.openInputStream(uri)).use{FileIntegrity.matches(it,bytes)}){"Saved file verification failed"}
+}
 
 class BackupSession:ViewModel(){
     var exportPassword:CharArray?=null
@@ -57,7 +65,7 @@ class BackupSession:ViewModel(){
     val export=rememberDocumentRequest("backup-plain:"+dataEpoch,ActivityResultContracts.CreateDocument("application/json"),onFailure=pickerFailure){uri->
         if(uri!=null)operation("Резервная копия сохранена. Храни её в безопасном месте."){
             val snapshot=dao.snapshot()
-            withContext(Dispatchers.IO){val bytes=BackupCodec.encode(snapshot);requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).use{it.write(bytes);it.flush()}}
+            withContext(Dispatchers.IO){val bytes=BackupCodec.encode(snapshot);try{writeVerified(context.contentResolver,uri,bytes)}finally{bytes.fill(0)}}
         }
     }
     val encryptedExport=rememberDocumentRequest("backup-encrypted:"+dataEpoch,ActivityResultContracts.CreateDocument("application/octet-stream"),onFailure={session.exportPassword?.fill(' ');session.exportPassword=null;pickerFailure()}){uri->
@@ -65,15 +73,14 @@ class BackupSession:ViewModel(){
         if(uri!=null&&key!=null)operation("Защищённая резервная копия сохранена. Не забудь пароль."){
             try{
                 val snapshot=dao.snapshot()
-                withContext(Dispatchers.IO){val plain=BackupCodec.encode(snapshot);val bytes=try{BackupEncryption.encrypt(plain,key)}finally{plain.fill(0)};requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).use{it.write(bytes);it.flush()}}
+                withContext(Dispatchers.IO){val plain=BackupCodec.encode(snapshot);val bytes=try{BackupEncryption.encrypt(plain,key)}finally{plain.fill(0)};writeVerified(context.contentResolver,uri,bytes)}
             }finally{key.fill(' ')}
         }else{key?.fill(' ');if(uri!=null)message="Пароль не сохранился при возвращении в приложение. Создай защищённую копию заново."}
     }
     val importFile=rememberDocumentRequest("backup-import:"+dataEpoch,ActivityResultContracts.OpenDocument(),onFailure=pickerFailure){uri->
         if(uri!=null)operation{
             val bytes=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{input->
-                val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
-                while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=BackupCodec.MAX_BYTES+BackupEncryption.OVERHEAD);out.write(buffer,0,n)};out.toByteArray()
+                FileIntegrity.readBounded(input,BackupCodec.MAX_BYTES+BackupEncryption.OVERHEAD)
             }}
             if(BackupEncryption.protected(bytes)){protectedInput=bytes;password="";passwordError=false}
             else pending=withContext(Dispatchers.Default){BackupCodec.decode(bytes)}
@@ -112,6 +119,6 @@ class BackupSession:ViewModel(){
     pending?.let{snapshot->
         AlertDialog(onDismissRequest={if(!busy)pending=null},title={Text("Восстановить данные?")},text={Text("В копии: ${snapshot.tasks.size} дел, ${snapshot.assets.size} вещей, ${snapshot.completions.size} выполнений, ${snapshot.readings.size} показаний, ${snapshot.attachments.size} файлов. Текущие данные будут заменены. Перед заменой создаётся внутренняя страховочная копия.")},confirmButton={Button(enabled=!busy,onClick={operation("Данные восстановлены."){Reminders.replaceData(context){dao.replaceAll(snapshot,safetyFile);runCatching{File(context.cacheDir,"attachment-view").deleteRecursively()}};pending=null;runCatching{Reminders.schedule(context)}}}){Text("Восстановить")}},dismissButton={TextButton(enabled=!busy,onClick={pending=null}){Text("Отмена")}})
     }
-    if(clear)AlertDialog(onDismissRequest={if(!busy)clear=false},title={Text("Удалить все данные?")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Будут удалены все дела, вещи, история, документы и показания. Рекомендуем сначала создать внешний файл копии.");OutlinedTextField(confirmText,{confirmText=it.take(8)},label={Text("Введи УДАЛИТЬ")},singleLine=true)}},confirmButton={Button(enabled=!busy&&confirmText=="УДАЛИТЬ",onClick={operation("Все данные удалены. Страховочная копия сохранена."){Reminders.replaceData(context){dao.replaceAll(BackupSnapshot(),safetyFile);runCatching{File(context.cacheDir,"attachment-view").deleteRecursively()}};clear=false;confirmText="";runCatching{Reminders.schedule(context)}}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить всё")}},dismissButton={TextButton(enabled=!busy,onClick={clear=false}){Text("Отмена")}})
+    if(clear)AlertDialog(onDismissRequest={if(!busy)clear=false},title={Text("Удалить все данные?")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Будут удалены все дела, вещи, история, документы и показания. Рекомендуем сначала создать внешний файл копии.");OutlinedTextField(confirmText,{confirmText=it.take(8)},label={Text("Введи УДАЛИТЬ")},singleLine=true)}},confirmButton={Button(enabled=!busy&&confirmText=="УДАЛИТЬ",onClick={operation("В базе не осталось данных. Если была создана страховочная копия, её можно восстановить на этом экране."){Reminders.replaceData(context){dao.replaceAll(BackupSnapshot(),safetyFile);runCatching{File(context.cacheDir,"attachment-view").deleteRecursively()}};clear=false;confirmText="";runCatching{Reminders.schedule(context)}}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить всё")}},dismissButton={TextButton(enabled=!busy,onClick={clear=false}){Text("Отмена")}})
     message?.let{AlertDialog(onDismissRequest={message=null},title={Text("Резервные копии")},text={Text(it)},confirmButton={TextButton(onClick={message=null}){Text("Понятно")}})}
 }

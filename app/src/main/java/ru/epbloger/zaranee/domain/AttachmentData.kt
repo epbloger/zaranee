@@ -14,12 +14,7 @@ object AttachmentData{
     private const val CHUNK=128*1024
     val types=listOf("application/pdf","image/jpeg","image/png","image/webp")
     private fun hash(data:ByteArray)=MessageDigest.getInstance("SHA-256").digest(data).joinToString(""){"%02x".format(it.toInt() and 255)}
-    fun read(input:InputStream):ByteArray{
-        val out=ByteArrayOutputStream()
-        val buffer=ByteArray(8192)
-        while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=MAX_FILE);out.write(buffer,0,n)}
-        return out.toByteArray()
-    }
+    fun read(input:InputStream):ByteArray=FileIntegrity.readBounded(input,MAX_FILE)
     private fun type(data:ByteArray):String?{
         fun starts(vararg values:Int)=data.size>=values.size&&values.indices.all{(data[it].toInt() and 255)==values[it]}
         return when{

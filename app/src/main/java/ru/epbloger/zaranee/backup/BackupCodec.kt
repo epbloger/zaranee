@@ -10,6 +10,7 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.time.LocalDate
 import ru.epbloger.zaranee.domain.DataBounds
+import ru.epbloger.zaranee.domain.FileIntegrity
 import ru.epbloger.zaranee.domain.Mode
 import ru.epbloger.zaranee.domain.TaskStateBounds
 
@@ -35,17 +36,13 @@ object BackupCodec {
         require(envelope.version==1&&envelope.sha256==hash(envelope.payload)){"Backup version or checksum mismatch"}
         return json.decodeFromString(BackupSnapshot.serializer(),envelope.payload).also(::validate)
     }
-    fun read(input:InputStream):ByteArray {
-        val out=java.io.ByteArrayOutputStream()
-        val buffer=ByteArray(8192)
-        while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=MAX_BYTES);out.write(buffer,0,n)}
-        return out.toByteArray()
-    }
+    fun read(input:InputStream):ByteArray=FileIntegrity.readBounded(input,MAX_BYTES)
     fun writeSafety(file:File,snapshot:BackupSnapshot){
         val bytes=encode(snapshot)
         val atomic=AtomicFile(file)
         val stream=atomic.startWrite()
         try{stream.write(bytes);atomic.finishWrite(stream)}catch(e:Exception){atomic.failWrite(stream);throw e}
+        require(atomic.openRead().use{FileIntegrity.matches(it,bytes)}){"Recovery copy verification failed"}
     }
     fun readSafety(file:File):BackupSnapshot=AtomicFile(file).openRead().use{decode(read(it))}
     fun validate(s:BackupSnapshot){

@@ -239,4 +239,15 @@ class DataSafetyTest{
         assertTrue(runCatching{dao.insert(t.copy(mode=Mode.WEEKDAYS.name,anchor=last.toString(),due=last.toString(),weekdays=otherDay.toString()))}.isFailure)
         assertTrue(dao.snapshot().tasks.isEmpty())
     }
+
+    @Test fun failedSafetyWritePreventsDestructiveReplacement()=runBlocking{
+        dao.insert(task())
+        val original=dao.snapshot()
+        val blocked=File(safety.parentFile,"blocked-"+java.util.UUID.randomUUID())
+        try{
+            blocked.writeText("not a directory")
+            assertTrue(runCatching{dao.replaceAll(BackupSnapshot(),File(blocked,"copy.json"))}.isFailure)
+            assertEquals(original,dao.snapshot())
+        }finally{blocked.delete()}
+    }
 }
