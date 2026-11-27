@@ -143,7 +143,7 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
             AlertDialog(onDismissRequest={reminderDialog=false},title={Text("Напоминания")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("Ежедневная сводка около 9:00 и личные напоминания в каждом деле. Android может задержать доставку при энергосбережении.")
                 Text(if(allowed)"Уведомления разрешены" else "Уведомления отключены",color=if(allowed)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Ежедневная сводка",Modifier.weight(1f));Switch(checked=enabled,onCheckedChange={enabled=it;Reminders.setEnabled(context,it)})}
+                Row(verticalAlignment=Alignment.CenterVertically){Text("Ежедневная сводка",Modifier.weight(1f));Switch(checked=enabled,onCheckedChange={enabled=it;scope.launch{Reminders.setEnabled(context,it)}})}
                 Row(verticalAlignment=Alignment.CenterVertically){Text(if(locked)"Названия скрыты защитой PIN" else "Скрывать названия в уведомлениях",Modifier.weight(1f));Switch(checked=hideDetails,enabled=!locked,onCheckedChange={hideDetails=it;scope.launch{Reminders.setHideDetails(context,it)}})}
                 if(!allowed)OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33)permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)else Reminders.openSettings(context)}){Text("Разрешить уведомления")}
                 OutlinedButton(onClick={Reminders.openSettings(context)}){Text("Настройки телефона")}

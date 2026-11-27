@@ -3,6 +3,8 @@ package ru.epbloger.zaranee.domain
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.Instant
+import java.time.ZoneId
 
 object ReminderPolicy {
     fun parseTime(text:String):Int? {
@@ -17,4 +19,12 @@ object ReminderPolicy {
     }
     fun ready(due:LocalDate,minute:Int,leadDays:Int,now:LocalDateTime,snoozeUntil:LocalDateTime?=null):Boolean =
         now>=target(due,minute,leadDays)&&(snoozeUntil==null||now>=snoozeUntil)
+
+    fun readyAt(due:LocalDate,minute:Int,leadDays:Int,now:Instant,zone:ZoneId,snoozeUntil:Instant?=null):Boolean =
+        now>=target(due,minute,leadDays).atZone(zone).toInstant()&&(snoozeUntil==null||now>=snoozeUntil)
+    fun identity(occurrence:Long,due:LocalDate,minute:Int,leadDays:Int):String{
+        require(occurrence>=0&&minute in 0..1439&&leadDays in 0..365)
+        return "$occurrence:$due:$minute:$leadDays"
+    }
+    fun snooze(now:Instant):Instant=now.plusSeconds(3600)
 }

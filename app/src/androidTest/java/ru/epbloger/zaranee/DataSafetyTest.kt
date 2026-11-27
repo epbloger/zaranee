@@ -190,4 +190,23 @@ class DataSafetyTest{
         assertTrue(runCatching{dao.complete(t.id,0,LocalDate.now())}.isFailure)
         assertEquals(before,dao.snapshot())
     }
+
+    @Test fun notificationOccurrenceChangesOnlyWithScheduleOrCompletion()=runBlocking{
+        val t=task().copy(reminderMinute=540)
+        dao.insert(t)
+        assertTrue(dao.edit(t.copy(notes="Дополнение"),0))
+        assertEquals(0L,dao.get(t.id)!!.occurrence)
+        val id=requireNotNull(dao.complete(t.id,1,today))
+        assertEquals(1L,dao.get(t.id)!!.occurrence)
+        assertTrue(dao.undo(id))
+        assertEquals(2L,dao.get(t.id)!!.occurrence)
+    }
+    @Test fun historyExportIsFilteredAndDoesNotChangeData()=runBlocking{
+        val a=task();val b=task("Другой");dao.insert(a);dao.insert(b)
+        dao.complete(a.id,0,today);dao.complete(b.id,0,today)
+        val before=dao.snapshot()
+        assertEquals(listOf(a.id),dao.exportHistory(a.id).completions.map{it.taskId})
+        assertEquals(2,dao.exportHistory(null).completions.size)
+        assertEquals(before,dao.snapshot())
+    }
 }

@@ -69,7 +69,7 @@ object BackupCodec {
         }
         for(t in s.tasks){
             title(t.title);date(t.anchor);date(t.due);t.rule()
-            require(t.minutes in 1..1440&&t.revision>=0&&t.category.length in 1..100)
+            require(t.minutes in 1..1440&&t.revision>=0&&t.occurrence in 0..t.revision&&t.category.length in 1..100)
             require(t.weekdays.isEmpty()||t.weekdays.split(",").all{it.toIntOrNull() in 1..7})
             require(t.mode!=Mode.UNSCHEDULED.name||t.due==null)
             require(!t.closed||t.mode==Mode.ONCE.name&&t.due==null)

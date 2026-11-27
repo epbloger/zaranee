@@ -12,6 +12,8 @@ import androidx.work.*
 import android.net.Uri
 import java.util.concurrent.TimeUnit
 import java.time.LocalDateTime
+import java.time.Instant
+import java.time.ZoneId
 import ru.epbloger.zaranee.domain.ReminderPolicy
 import ru.epbloger.zaranee.security.LockStore
 import ru.epbloger.zaranee.widgets.WidgetController
@@ -39,7 +41,7 @@ object Reminders {
         val p=prefs(c);val edit=p.edit().putLong("epoch",epoch(c)+1).remove("last");p.all.keys.filter{it.startsWith("sent:")||it.startsWith("snooze:")}.forEach{edit.remove(it)};require(edit.commit());protectionChanged(c);block()
     }}
     suspend fun <T> withDataLock(block:suspend ()->T):T=deliveryLock.withLock{block()}
-    suspend fun <T> changeProtection(c:Context,block:suspend ()->T):T=deliveryLock.withLock{dailyLock.withLock{val result=block();val p=prefs(c);p.edit().putLong("epoch",epoch(c)+1).remove("last").commit();protectionChanged(c);result}}
+    suspend fun changeProtection(c:Context,block:suspend ()->Boolean):Boolean=deliveryLock.withLock{dailyLock.withLock{val result=block();if(result){val p=prefs(c);p.edit().putLong("epoch",epoch(c)+1).remove("last").commit();protectionChanged(c)};result}}
     suspend fun guardedAction(c:Context,expectedEpoch:Long,block:suspend ()->Unit)=deliveryLock.withLock{if(epoch(c)==expectedEpoch&&!LockStore.enabled(c))block()}
     suspend fun setHideDetails(c:Context,value:Boolean){changeProtection(c){prefs(c).edit().putBoolean("private",value).commit()}}
     fun refresh(c:Context){WorkManager.getInstance(c.applicationContext).enqueueUniqueWork("reminder-refresh",ExistingWorkPolicy.REPLACE,OneTimeWorkRequestBuilder<ReminderWorker>().build())}
@@ -63,7 +65,7 @@ object Reminders {
         if(!next.isAfter(now))next=now.toLocalDate().plusDays(1).atTime(9,0).atZone(now.zone)
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next.toInstant().toEpochMilli(),alarm(c))
     }
-    fun setEnabled(c:Context,value:Boolean){prefs(c).edit().putBoolean("enabled",value).apply();schedule(c)}
+    suspend fun setEnabled(c:Context,value:Boolean)=dailyLock.withLock{prefs(c).edit().putBoolean("enabled",value).apply();schedule(c)}
     fun openSettings(c:Context){c.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,c.packageName))}
     private fun notify(c:Context,id:Int,title:String,body:String):Boolean {
         if(!allowed(c))return false
@@ -92,32 +94,34 @@ object Reminders {
         val p=prefs(c)
         val dao=DatabaseHolder.get(c.applicationContext as Application).tasks()
         val tasks=dao.individualReminderTasks()
-        val now=LocalDateTime.now()
+        val now=Instant.now()
+        val zone=ZoneId.systemDefault()
         val keys=tasks.associateBy{it.id}
         val permitted=(Build.VERSION.SDK_INT<33||c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)&&NotificationManagerCompat.from(c).areNotificationsEnabled()&&manager.getNotificationChannel(PERSONAL)?.importance!=NotificationManager.IMPORTANCE_NONE
-        for(n in manager.activeNotifications.filter{it.id==PERSONAL_ID}){
-            val t=keys[n.tag]
-            if(t==null||n.notification.extras.getLong("zaranee_revision",-1)!=t.revision||!permitted)manager.cancel(n.tag,PERSONAL_ID)
-        }
+        val visible=manager.activeNotifications.filter{it.id==PERSONAL_ID}.associateBy{it.tag}
+        for((tag,_) in visible){if(tag !in keys||!permitted)manager.cancel(tag,PERSONAL_ID)}
         for(key in p.all.keys.filter{it.startsWith("sent:")||it.startsWith("snooze:")}){
             if(key.substringAfter(':') !in keys)p.edit().remove(key).apply()
         }
         if(!permitted)return@withLock
         for(t in tasks){
             val due=LocalDate.parse(requireNotNull(t.due))
-            val token=t.revision.toString()
-            val snooze=p.getString("snooze:"+t.id,null)?.split("|")?.takeIf{it.size==2&&it[0]==token}?.get(1)?.let{runCatching{LocalDateTime.parse(it)}.getOrNull()}
-            if(!ReminderPolicy.ready(due,requireNotNull(t.reminderMinute),t.reminderLeadDays,now,snooze))continue
+            val minute=requireNotNull(t.reminderMinute)
+            val token=ReminderPolicy.identity(t.occurrence,due,minute,t.reminderLeadDays)
+            val snooze=p.getString("snooze:"+t.id,null)?.split("|")?.takeIf{it.size==2&&it[0]==token}?.get(1)?.toLongOrNull()?.let{runCatching{Instant.ofEpochSecond(it)}.getOrNull()}
+            if(!ReminderPolicy.readyAt(due,minute,t.reminderLeadDays,now,zone,snooze)){manager.cancel(t.id,PERSONAL_ID);continue}
             val private=hideDetails(c)
-            val deliveryKey=token+"|"+(snooze?.toString()?:"")+"|"+private
-            if(p.getString("sent:"+t.id,null)==deliveryKey)continue
+            val deliveryKey=token+"|"+(snooze?.epochSecond?.toString()?:"")
+            val previouslySent=p.getString("sent:"+t.id,null)==deliveryKey
+            val current=visible[t.id]
+            if(previouslySent&&(current==null||current.notification.extras.getLong("zaranee_revision",-1)==t.revision))continue
             if(dao.get(t.id)?.revision!=t.revision)continue
             val open=PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val extras=android.os.Bundle().apply{putLong("zaranee_revision",t.revision)}
             val notification=NotificationCompat.Builder(c,PERSONAL).setSmallIcon(android.R.drawable.ic_popup_reminder)
                 .setContentTitle(if(private)"Пора заняться делом" else t.title)
                 .setContentText(if(private)"Открой приложение" else "Срок: "+due.toString())
-                .setContentIntent(open).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).addExtras(extras)
+                .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(previouslySent).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).addExtras(extras)
             if(!private){
                 if(t.checklistComplete())notification.addAction(0,"Выполнено",personalAction(c,t.id,t.revision,"complete"))
                 notification.addAction(0,"Через час",personalAction(c,t.id,t.revision,"snooze"))
@@ -131,7 +135,7 @@ object Reminders {
         if(task.revision!=revision||task.deleted||task.closed||task.paused||task.reminderMinute==null||hideDetails(c))return@guardedAction
         when(action){
             "complete"->dao.complete(id,revision,LocalDate.now())
-            "snooze"->prefs(c).edit().putString("snooze:"+id,revision.toString()+"|"+LocalDateTime.now().plusHours(1)).apply()
+            "snooze"->{val due=task.due?.let(LocalDate::parse)?:return@guardedAction;val token=ReminderPolicy.identity(task.occurrence,due,requireNotNull(task.reminderMinute),task.reminderLeadDays);prefs(c).edit().putString("snooze:"+id,token+"|"+ReminderPolicy.snooze(Instant.now()).epochSecond).apply()}
             else->return@guardedAction
         }
         c.getSystemService(NotificationManager::class.java).cancel(id,PERSONAL_ID)

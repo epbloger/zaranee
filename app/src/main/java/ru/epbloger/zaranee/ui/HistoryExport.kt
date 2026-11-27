@@ -23,8 +23,8 @@ import java.time.LocalDate
             busy=true
             scope.launch{
                 try{
-                    val snapshot=dao.snapshot()
-                    val rows=snapshot.completions.filter{taskId==null||it.taskId==taskId}.sortedWith(compareByDescending<ru.epbloger.zaranee.data.Completion>{it.completed}.thenByDescending{it.revision})
+                    val snapshot=dao.exportHistory(taskId)
+                    val rows=snapshot.completions
                     val names=snapshot.assets.associate{it.id to it.title}
                     withContext(Dispatchers.IO){
                         requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).bufferedWriter(Charsets.UTF_8).use{writer->
