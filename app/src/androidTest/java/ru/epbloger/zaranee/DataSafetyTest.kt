@@ -1,0 +1,93 @@
+package ru.epbloger.zaranee
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.room.Room
+import kotlinx.coroutines.runBlocking
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import ru.epbloger.zaranee.backup.*
+import ru.epbloger.zaranee.data.*
+import ru.epbloger.zaranee.domain.*
+import java.io.File
+import java.time.LocalDate
+
+@RunWith(AndroidJUnit4::class)
+class DataSafetyTest{
+    private lateinit var db:ZaraneeDb
+    private lateinit var dao:TaskDao
+    private lateinit var safety:File
+    private val today=LocalDate.parse("2026-11-28")
+    @Before fun setup(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        db=Room.inMemoryDatabaseBuilder(context,ZaraneeDb::class.java).build()
+        dao=db.tasks()
+        safety=File(context.cacheDir,"test-"+java.util.UUID.randomUUID()+".json")
+    }
+    @After fun cleanup(){db.close();safety.delete()}
+    private fun task(title:String="Фильтр")=Task(title=title,mode=Mode.RELATIVE.name,anchor=today.toString(),interval=7,unit=UnitOfTime.DAY.name,due=today.toString())
+    @Test fun completionIsAtomicAndDuplicateRejected()=runBlocking{
+        val t=task()
+        dao.insert(t)
+        val id=requireNotNull(dao.complete(t.id,t.revision,today))
+        assertNull(dao.complete(t.id,t.revision,today))
+        assertEquals(today.plusDays(7).toString(),dao.get(t.id)!!.due)
+        assertEquals(1,dao.snapshot().completions.size)
+        assertTrue(dao.undo(id))
+        assertEquals(t.due,dao.get(t.id)!!.due)
+        assertTrue(dao.snapshot().completions.isEmpty())
+    }
+    @Test fun deleteOnlySelectedTaskAndKeepHistory()=runBlocking{
+        val a=task();val b=task("Другой")
+        dao.insert(a);dao.insert(b);dao.complete(a.id,0,today)
+        assertTrue(dao.setDeleted(a.id,1,true))
+        assertTrue(dao.get(a.id)!!.deleted)
+        assertFalse(dao.get(b.id)!!.deleted)
+        assertEquals(1,dao.snapshot().completions.size)
+        assertTrue(dao.setDeleted(a.id,2,false))
+        assertFalse(dao.get(a.id)!!.deleted)
+    }
+    @Test fun counterCompletionAndUndoPreserveBaseline()=runBlocking{
+        val a=Asset(title="Машина",counterUnit="км",reading=1000)
+        dao.insertAsset(a)
+        val t=task().copy(assetId=a.id,counterStep=500,counterBase=1000,due=null,mode=Mode.UNSCHEDULED.name)
+        dao.insert(t)
+        assertTrue(dao.addReading(a.id,0,1500))
+        assertEquals(listOf(t.id),dao.dueTasks(today.toString()).map{it.id})
+        val id=requireNotNull(dao.complete(t.id,0,today))
+        assertEquals(1500L,dao.get(t.id)!!.counterBase!!)
+        assertTrue(dao.dueTasks(today.toString()).isEmpty())
+        assertTrue(dao.undo(id))
+        assertEquals(1000L,dao.get(t.id)!!.counterBase!!)
+        assertEquals(2,dao.snapshot().readings.size)
+    }
+    @Test fun fullRestoreAfterClearIncludingTrashAssetsAndHistory()=runBlocking{
+        val a=Asset(title="Машина",counterUnit="км",reading=1000);dao.insertAsset(a)
+        val t=task().copy(assetId=a.id,counterStep=100,counterBase=1000);dao.insert(t);dao.complete(t.id,0,today);dao.setDeleted(t.id,1,true)
+        dao.addReading(a.id,0,1200)
+        val original=dao.snapshot()
+        val bytes=BackupCodec.encode(original)
+        dao.replaceAll(BackupSnapshot(),safety)
+        assertTrue(dao.snapshot().tasks.isEmpty())
+        assertEquals(original.normalized(),BackupCodec.readSafety(safety).normalized())
+        dao.replaceAll(BackupCodec.decode(bytes),safety)
+        assertEquals(original.normalized(),dao.snapshot().normalized())
+    }
+    @Test fun invalidRestoreCannotModifyDatabase()=runBlocking{
+        val t=task();dao.insert(t)
+        val original=dao.snapshot()
+        val invalid=original.copy(tasks=listOf(t,t))
+        assertTrue(runCatching{dao.replaceAll(invalid,safety)}.isFailure)
+        assertEquals(original,dao.snapshot())
+        assertFalse(safety.exists())
+        val bytes=BackupCodec.encode(original).copyOf()
+        bytes[bytes.lastIndex]=0
+        assertTrue(runCatching{BackupCodec.decode(bytes)}.isFailure)
+        assertEquals(original,dao.snapshot())
+    }
+    @Test fun missingAssetIsRejectedWithoutPartialWrite()=runBlocking{
+        assertTrue(runCatching{dao.insert(task().copy(assetId="missing"))}.isFailure)
+        assertTrue(dao.snapshot().tasks.isEmpty())
+    }
+}

@@ -5,16 +5,24 @@ import kotlinx.coroutines.flow.Flow
 import ru.epbloger.zaranee.domain.*
 import java.time.LocalDate
 import java.util.UUID
+import java.io.File
+import kotlinx.serialization.Serializable
+import ru.epbloger.zaranee.backup.BackupCodec
+import ru.epbloger.zaranee.backup.BackupSnapshot
 
 @Entity(tableName="tasks")
+@Serializable
 data class Task(@PrimaryKey val id:String=UUID.randomUUID().toString(), val title:String, val mode:String, val anchor:String, val interval:Int, val unit:String, val due:String?, val category:String="Без категории", val minutes:Int=10, val revision:Long=0, val deleted:Boolean=false, val closed:Boolean=false, val weekdays:String="", val assetId:String?=null, val counterStep:Long?=null, val counterBase:Long?=null) {
     fun rule()=Rule(Mode.valueOf(mode),LocalDate.parse(anchor),interval,UnitOfTime.valueOf(unit),weekdays.split(",").mapNotNull{it.toIntOrNull()}.toSet())
 }
 @Entity(tableName="completions", indices=[Index("taskId")])
-data class Completion(@PrimaryKey val id:String=UUID.randomUUID().toString(), val taskId:String, val title:String, val completed:String, val scheduled:String?, val nextDue:String?, val previousClosed:Boolean, val revision:Long, val minutes:Int, val category:String, val assetId:String?=null, val counterReading:Long?=null)
+@Serializable
+data class Completion(@PrimaryKey val id:String=UUID.randomUUID().toString(), val taskId:String, val title:String, val completed:String, val scheduled:String?, val nextDue:String?, val previousClosed:Boolean, val revision:Long, val minutes:Int, val category:String, val assetId:String?=null, val counterReading:Long?=null,val previousCounterBase:Long?=null)
 @Entity(tableName="assets")
+@Serializable
 data class Asset(@PrimaryKey val id:String=UUID.randomUUID().toString(),val title:String,val model:String="",val purchaseDate:String?=null,val warrantyUntil:String?=null,val counterUnit:String="",val reading:Long?=null,val archived:Boolean=false,val revision:Long=0)
 @Entity(tableName="readings",indices=[Index("assetId")])
+@Serializable
 data class Reading(@PrimaryKey val id:String=UUID.randomUUID().toString(),val assetId:String,val value:Long,val recordedAt:Long)
 @Dao
 abstract class TaskDao {
@@ -24,7 +32,8 @@ abstract class TaskDao {
     @Query("SELECT tasks.* FROM tasks LEFT JOIN assets ON assets.id=tasks.assetId WHERE tasks.deleted=0 AND tasks.closed=0 AND ((tasks.due IS NOT NULL AND tasks.due<=:today) OR (tasks.counterStep IS NOT NULL AND assets.reading IS NOT NULL AND assets.reading-tasks.counterBase>=tasks.counterStep)) ORDER BY tasks.due, tasks.title") abstract suspend fun dueTasks(today:String):List<Task>
     @Query("SELECT * FROM assets ORDER BY archived,title") abstract fun assets():Flow<List<Asset>>
     @Query("SELECT * FROM assets WHERE id=:id") abstract suspend fun getAsset(id:String):Asset?
-    @Insert abstract suspend fun insertAsset(asset:Asset)
+    @Insert protected abstract suspend fun insertAssetRow(asset:Asset)
+    @Transaction open suspend fun insertAsset(asset:Asset){require(asset.title.isNotBlank());require(asset.reading==null||asset.reading>=0);require((asset.counterUnit.isBlank())==(asset.reading==null));insertAssetRow(asset);asset.reading?.let{insertReading(Reading(assetId=asset.id,value=it,recordedAt=System.currentTimeMillis()))}}
     @Update abstract suspend fun updateAsset(asset:Asset)
     @Insert abstract suspend fun insertReading(reading:Reading)
     @Query("SELECT * FROM readings WHERE assetId=:id ORDER BY recordedAt DESC") abstract fun readings(id:String):Flow<List<Reading>>
@@ -42,6 +51,26 @@ abstract class TaskDao {
         updateAsset(a.copy(archived=archived,revision=a.revision+1))
         return true
     }
+    @Query("SELECT * FROM tasks ORDER BY id") protected abstract suspend fun allTasks():List<Task>
+    @Query("SELECT * FROM assets ORDER BY id") protected abstract suspend fun allAssets():List<Asset>
+    @Query("SELECT * FROM completions ORDER BY id") protected abstract suspend fun allCompletions():List<Completion>
+    @Query("SELECT * FROM readings ORDER BY id") protected abstract suspend fun allReadings():List<Reading>
+    @Query("DELETE FROM completions") protected abstract suspend fun clearCompletions()
+    @Query("DELETE FROM readings") protected abstract suspend fun clearReadings()
+    @Query("DELETE FROM tasks") protected abstract suspend fun clearTasks()
+    @Query("DELETE FROM assets") protected abstract suspend fun clearAssets()
+    @Insert protected abstract suspend fun importTasks(rows:List<Task>)
+    @Insert protected abstract suspend fun importAssets(rows:List<Asset>)
+    @Insert protected abstract suspend fun importCompletions(rows:List<Completion>)
+    @Insert protected abstract suspend fun importReadings(rows:List<Reading>)
+    @Transaction open suspend fun snapshot():BackupSnapshot=BackupSnapshot(allTasks(),allCompletions(),allAssets(),allReadings())
+    @Transaction open suspend fun replaceAll(replacement:BackupSnapshot,safetyFile:File){
+        BackupCodec.validate(replacement)
+        BackupCodec.writeSafety(safetyFile,snapshot())
+        clearCompletions();clearReadings();clearTasks();clearAssets()
+        importAssets(replacement.assets);importTasks(replacement.tasks);importReadings(replacement.readings);importCompletions(replacement.completions)
+        require(snapshot().normalized()==replacement.normalized()){"Backup restore verification failed"}
+    }
     @Query("SELECT * FROM tasks WHERE id=:id") abstract suspend fun get(id:String):Task?
     @Query("SELECT * FROM completions WHERE id=:id") abstract suspend fun getCompletion(id:String):Completion?
     @Insert protected abstract suspend fun insertTask(task:Task)
@@ -58,7 +87,7 @@ abstract class TaskDao {
         if(t.deleted || t.closed || t.revision!=expectedRevision) return null
         val next=Schedule.next(t.rule(),t.due?.let(LocalDate::parse),today)?.toString()
         val reading=if(t.counterStep!=null) requireNotNull(t.assetId?.let{getAsset(it)?.reading}) else null
-        val c=Completion(taskId=t.id,title=t.title,completed=today.toString(),scheduled=t.due,nextDue=next,previousClosed=t.closed,revision=t.revision+1,minutes=t.minutes,category=t.category,assetId=t.assetId,counterReading=t.counterBase)
+        val c=Completion(taskId=t.id,title=t.title,completed=today.toString(),scheduled=t.due,nextDue=next,previousClosed=t.closed,revision=t.revision+1,minutes=t.minutes,category=t.category,assetId=t.assetId,counterReading=reading,previousCounterBase=t.counterBase)
         insertCompletion(c)
         update(t.copy(due=next,closed=t.mode==Mode.ONCE.name&&t.counterStep==null,revision=c.revision,counterBase=reading))
         return c.id
@@ -67,7 +96,7 @@ abstract class TaskDao {
         val c=getCompletion(id) ?: return false
         val t=get(c.taskId) ?: return false
         if(t.deleted || t.revision!=c.revision) return false
-        update(t.copy(due=c.scheduled,closed=c.previousClosed,revision=t.revision+1,counterBase=c.counterReading))
+        update(t.copy(due=c.scheduled,closed=c.previousClosed,revision=t.revision+1,counterBase=c.previousCounterBase))
         deleteCompletion(c)
         return true
     }

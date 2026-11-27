@@ -1,0 +1,84 @@
+package ru.epbloger.zaranee.backup
+
+import android.util.AtomicFile
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import ru.epbloger.zaranee.data.*
+import java.io.File
+import java.io.InputStream
+import java.security.MessageDigest
+import java.time.LocalDate
+
+@Serializable
+data class BackupSnapshot(val tasks:List<Task> = emptyList(),val completions:List<Completion> = emptyList(),val assets:List<Asset> = emptyList(),val readings:List<Reading> = emptyList()){
+    fun normalized()=copy(tasks=tasks.sortedBy{it.id},completions=completions.sortedBy{it.id},assets=assets.sortedBy{it.id},readings=readings.sortedBy{it.id})
+}
+@Serializable private data class Envelope(val version:Int,val sha256:String,val payload:String)
+object BackupCodec {
+    const val MAX_BYTES=32*1024*1024
+    private val json=Json{encodeDefaults=true;ignoreUnknownKeys=false}
+    private fun hash(payload:String)=MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8)).joinToString(""){ "%02x".format(it.toInt() and 255) }
+    fun encode(snapshot:BackupSnapshot):ByteArray {
+        validate(snapshot)
+        val payload=json.encodeToString(BackupSnapshot.serializer(),snapshot.normalized())
+        val bytes=json.encodeToString(Envelope.serializer(),Envelope(1,hash(payload),payload)).toByteArray(Charsets.UTF_8)
+        require(bytes.size<=MAX_BYTES)
+        return bytes
+    }
+    fun decode(bytes:ByteArray):BackupSnapshot {
+        require(bytes.isNotEmpty()&&bytes.size<=MAX_BYTES)
+        val envelope=json.decodeFromString(Envelope.serializer(),bytes.decodeToString(throwOnInvalidSequence=true))
+        require(envelope.version==1&&envelope.sha256==hash(envelope.payload)){"Backup version or checksum mismatch"}
+        return json.decodeFromString(BackupSnapshot.serializer(),envelope.payload).also(::validate)
+    }
+    fun read(input:InputStream):ByteArray {
+        val out=java.io.ByteArrayOutputStream()
+        val buffer=ByteArray(8192)
+        while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=MAX_BYTES);out.write(buffer,0,n)}
+        return out.toByteArray()
+    }
+    fun writeSafety(file:File,snapshot:BackupSnapshot){
+        val bytes=encode(snapshot)
+        val atomic=AtomicFile(file)
+        val stream=atomic.startWrite()
+        try{stream.write(bytes);atomic.finishWrite(stream)}catch(e:Exception){atomic.failWrite(stream);throw e}
+    }
+    fun readSafety(file:File):BackupSnapshot=AtomicFile(file).openRead().use{decode(read(it))}
+    fun validate(s:BackupSnapshot){
+        require(s.tasks.size<=100000&&s.assets.size<=100000&&s.completions.size<=500000&&s.readings.size<=500000)
+        fun ids(values:List<String>){require(values.all{it.isNotBlank()&&it.length<=128}&&values.toSet().size==values.size)}
+        fun date(value:String?){if(value!=null)require(LocalDate.parse(value).toString()==value)}
+        fun title(value:String){require(value.isNotBlank()&&value.length<=10000)}
+        ids(s.tasks.map{it.id});ids(s.assets.map{it.id});ids(s.completions.map{it.id});ids(s.readings.map{it.id})
+        val assetMap=s.assets.associateBy{it.id}
+        val taskMap=s.tasks.associateBy{it.id}
+        for(a in s.assets){
+            title(a.title);date(a.purchaseDate);date(a.warrantyUntil)
+            require(a.revision>=0 && (a.reading==null||a.reading>=0) && (a.counterUnit.isBlank()==(a.reading==null)))
+            require(a.purchaseDate==null||a.warrantyUntil==null||a.warrantyUntil>=a.purchaseDate)
+        }
+        for(t in s.tasks){
+            title(t.title);date(t.anchor);date(t.due);t.rule()
+            require(t.minutes in 1..1440&&t.revision>=0)
+            val a=t.assetId?.let{requireNotNull(assetMap[it])}
+            if(t.counterStep!=null){
+                val reading=requireNotNull(a?.reading)
+                val baseline=requireNotNull(t.counterBase)
+                require(t.counterStep>0&&baseline>=0&&baseline<=reading)
+                Math.addExact(baseline,t.counterStep)
+            }else require(t.counterBase==null)
+        }
+        for(c in s.completions){
+            val task=requireNotNull(taskMap[c.taskId])
+            title(c.title);date(c.completed);date(c.scheduled);date(c.nextDue)
+            require(c.minutes in 1..1440&&c.revision>0&&c.revision<=task.revision)
+            c.assetId?.let{require(assetMap.containsKey(it))}
+            require(c.counterReading==null||c.counterReading>=0)
+            require(c.previousCounterBase==null||c.previousCounterBase>=0)
+        }
+        for(r in s.readings){
+            val a=requireNotNull(assetMap[r.assetId])
+            require(r.value>=0&&r.recordedAt>=0&&a.reading!=null&&r.value<=a.reading)
+        }
+    }
+}

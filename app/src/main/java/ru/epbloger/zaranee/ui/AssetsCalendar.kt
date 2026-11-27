@@ -123,6 +123,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun AssetEditor(onClose:()->Unit,onSave:(Asset)->Unit){
+    val draftId=rememberSaveable{java.util.UUID.randomUUID().toString()}
     var title by rememberSaveable{mutableStateOf("")}
     var model by rememberSaveable{mutableStateOf("")}
     var unit by rememberSaveable{mutableStateOf("")}
@@ -139,7 +140,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         OutlinedButton(onClick={picker=2}){Text("Гарантия до: "+(warranty?:"не указано"))}
         OutlinedTextField(unit,{unit=it;if(it.isBlank())reading=""},label={Text("Счётчик, например км")},singleLine=true)
         if(unit.isNotBlank())OutlinedTextField(reading,{reading=it},label={Text("Текущее показание")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=parsed==null||parsed<0)
-    }},confirmButton={Button(enabled=valid,onClick={onSave(Asset(title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed))}){Text("Сохранить")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}})
+    }},confirmButton={Button(enabled=valid,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed))}){Text("Сохранить")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}})
     if(picker!=0){
         val state=rememberDatePickerState()
         DatePickerDialog(onDismissRequest={picker=0},confirmButton={TextButton(enabled=state.selectedDateMillis!=null,onClick={val d=java.time.Instant.ofEpochMilli(state.selectedDateMillis!!).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();if(picker==1)bought=d else warranty=d;picker=0}){Text("Выбрать")}},dismissButton={TextButton(onClick={if(picker==1)bought=null else warranty=null;picker=0}){Text("Очистить")}}){DatePicker(state)}
