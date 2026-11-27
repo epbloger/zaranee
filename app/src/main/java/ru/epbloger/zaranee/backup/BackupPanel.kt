@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.epbloger.zaranee.domain.BackupEncryption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -19,6 +21,10 @@ import ru.epbloger.zaranee.notifications.Reminders
 import java.io.File
 import java.time.LocalDate
 
+class BackupSession:ViewModel(){
+    var exportPassword:CharArray?=null
+    override fun onCleared(){exportPassword?.fill(' ');exportPassword=null}
+}
 @Composable fun BackupPanel(dao:TaskDao){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
@@ -27,7 +33,7 @@ import java.time.LocalDate
     var protectExport by remember{mutableStateOf(false)}
     var password by remember{mutableStateOf("")}
     var repeatPassword by remember{mutableStateOf("")}
-    var exportPassword by remember{mutableStateOf<CharArray?>(null)}
+    val session:BackupSession=viewModel()
     var protectedInput by remember{mutableStateOf<ByteArray?>(null)}
     var passwordError by remember{mutableStateOf(false)}
     var pending by remember{mutableStateOf<BackupSnapshot?>(null)}
@@ -52,7 +58,7 @@ import java.time.LocalDate
         }
     }
     val encryptedExport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
-        val key=exportPassword;exportPassword=null
+        val key=session.exportPassword;session.exportPassword=null
         if(uri!=null&&key!=null)operation("Защищённая резервная копия сохранена. Не забудь пароль."){
             try{
                 val snapshot=dao.snapshot()
@@ -88,7 +94,7 @@ import java.time.LocalDate
         Text("Пароль нужен для восстановления. Если его забыть, расшифровать копию не получится.")
         OutlinedTextField(password,{password=it.take(128)},label={Text("Пароль (от 8 символов)")},singleLine=true,visualTransformation=PasswordVisualTransformation())
         OutlinedTextField(repeatPassword,{repeatPassword=it.take(128)},label={Text("Повтори пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),isError=repeatPassword.isNotEmpty()&&password!=repeatPassword)
-    }},confirmButton={Button(enabled=password.length>=8&&password==repeatPassword,onClick={exportPassword=password.toCharArray();password="";repeatPassword="";protectExport=false;encryptedExport.launch("zaranee-"+LocalDate.now()+".zrn")}){Text("Сохранить")}},dismissButton={TextButton(onClick={protectExport=false;password="";repeatPassword=""}){Text("Отмена")}})
+    }},confirmButton={Button(enabled=password.length>=8&&password==repeatPassword,onClick={session.exportPassword?.fill(' ');session.exportPassword=password.toCharArray();password="";repeatPassword="";protectExport=false;encryptedExport.launch("zaranee-"+LocalDate.now()+".zrn")}){Text("Сохранить")}},dismissButton={TextButton(onClick={protectExport=false;password="";repeatPassword=""}){Text("Отмена")}})
     protectedInput?.let{bytes->AlertDialog(onDismissRequest={if(!busy){protectedInput=null;password=""}},title={Text("Пароль копии")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         OutlinedTextField(password,{password=it.take(128);passwordError=false},label={Text("Пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),isError=passwordError)
         if(passwordError)Text("Неверный пароль или повреждённая копия. Текущие данные не изменены.",color=MaterialTheme.colorScheme.error)
