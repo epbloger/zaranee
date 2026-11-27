@@ -5,6 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
     id("org.jetbrains.kotlin.kapt")
 }
+val bannerId = providers.gradleProperty("zaraneeBannerId").orElse("").get().trim()
+require(bannerId.isEmpty() || Regex("R-M-[0-9]+-[0-9]+").matches(bannerId)) { "Use a dedicated ZARANEE RSYA banner ID" }
 android {
     namespace = "ru.epbloger.zaranee"
     compileSdk = 36
@@ -18,7 +20,11 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
+    buildTypes {
+        getByName("debug") { buildConfigField("String","YANDEX_BANNER_ID","\"demo-banner-yandex\"") }
+        getByName("release") { buildConfigField("String","YANDEX_BANNER_ID","\"$bannerId\"") }
+    }
 }
 kapt { arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
 dependencies {
@@ -26,6 +32,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("com.yandex.android:mobileads:8.7.0")
+    implementation("com.yandex.android:mobileads-compose:8.7.0")
     implementation("androidx.fragment:fragment-ktx:1.8.9")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")

@@ -27,7 +27,7 @@ class MainActivity : FragmentActivity() {
         Reminders.schedule(this)
         setContent {
             val holder=rememberSaveableStateHolder()
-            if(unlocked)holder.SaveableStateProvider("main"){ZaraneeApp(db.tasks(),onLockChanged={updateProtection();Reminders.protectionChanged(this)})}
+            if(unlocked)holder.SaveableStateProvider("main"){ZaraneeApp(db.tasks(),onLockChanged={updateProtection()},onDataChanged={Reminders.refresh(this)},showAds=true)}
             else ZaraneeTheme{PinScreen(this,onUnlock={unlocked=true})}
         }
     }

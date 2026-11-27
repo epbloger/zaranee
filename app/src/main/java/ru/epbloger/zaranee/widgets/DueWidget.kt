@@ -28,9 +28,9 @@ object WidgetController{
         rv.setTextViewText(R.id.widget_tasks,if(LockStore.enabled(c))"Дела скрыты PIN-кодом" else "Обновляем список дел")
         AppWidgetManager.getInstance(c).updateAppWidget(ids(c),rv)
     }
-    suspend fun update(c:Context){
-        val widgets=ids(c);if(widgets.isEmpty())return
-        if(LockStore.enabled(c)){redact(c);return}
+    suspend fun update(c:Context)=Reminders.withDataLock{
+        val widgets=ids(c);if(widgets.isEmpty())return@withDataLock
+        if(LockStore.enabled(c)){redact(c);return@withDataLock}
         val dao=DatabaseHolder.get(c.applicationContext as Application).tasks()
         val rows=dao.dueTasks(LocalDate.now().toString())
         val rv=view(c)

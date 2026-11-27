@@ -85,6 +85,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var expandedId by rememberSaveable{mutableStateOf<String?>(null)}
     var showArchived by rememberSaveable{mutableStateOf(false)}
     var error by rememberSaveable{mutableStateOf<String?>(null)}
+    var notice by rememberSaveable{mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope()
     fun action(block:suspend ()->Unit){scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Не удалось сохранить. Проверь введённые данные."}}}
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -108,7 +109,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                 if(expandedId==a.id){
                     AttachmentPanel(a,dao)
                     OutlinedButton(onClick={editId=a.id},modifier=Modifier.fillMaxWidth()){Text("Редактировать вещь")}
-                    if(!a.archived&&a.warrantyUntil!=null)OutlinedButton(onClick={action{if(dao.warrantyReminder(a.id,a.revision))error="Напоминание о гарантии настроено за 14 дней до окончания." else error="Не удалось настроить напоминание."}},modifier=Modifier.fillMaxWidth()){Text("Напомнить об окончании гарантии")}
+                    if(!a.archived&&a.warrantyUntil!=null)OutlinedButton(onClick={action{if(dao.warrantyReminder(a.id,a.revision))notice="Напоминание о гарантии настроено за 14 дней до окончания." else error="Не удалось настроить напоминание."}},modifier=Modifier.fillMaxWidth()){Text("Напомнить об окончании гарантии")}
                     if(a.serial.isNotBlank())Text("Серийный номер: "+a.serial)
                     a.purchaseCostMinor?.let{Text("Стоимость покупки: "+Money.rubles(it))}
                     if(a.notes.isNotBlank())Text(a.notes)
@@ -131,6 +132,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         val valid=parsed!=null&&parsed>=0&&(a.reading==null||parsed>=a.reading)
         AlertDialog(onDismissRequest={readingId=null},title={Text("Новое показание")},text={OutlinedTextField(value,{value=it},label={Text(a.counterUnit)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=value.isNotBlank()&&!valid,supportingText={if(!valid&&value.isNotBlank())Text("Введи число не меньше предыдущего")})},confirmButton={Button(enabled=valid,onClick={action{if(dao.addReading(a.id,a.revision,parsed!!))readingId=null else error="Вещь уже изменена. Попробуй снова."}}){Text("Сохранить")}},dismissButton={TextButton(onClick={readingId=null}){Text("Отмена")}})
     }
+    notice?.let{message->AlertDialog(onDismissRequest={notice=null},title={Text("Готово")},text={Text(message)},confirmButton={TextButton(onClick={notice=null}){Text("Понятно")}})}
     error?.let{message->AlertDialog(onDismissRequest={error=null},title={Text("Не удалось выполнить действие")},text={Text(message)},confirmButton={TextButton(onClick={error=null}){Text("Понятно")}})}
 }
 @OptIn(ExperimentalMaterial3Api::class)

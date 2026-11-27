@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
@@ -31,14 +32,11 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val Light=lightColorScheme(primary=Color(0xFF506F97),onPrimary=Color.White,background=Color(0xFFF5F4F0),surface=Color.White,onSurface=Color(0xFF303842),onBackground=Color(0xFF303842),secondaryContainer=Color(0xFFD8E4F3),onSecondaryContainer=Color(0xFF304F78),error=Color(0xFF962E2E),errorContainer=Color(0xFFF3D6D6),onErrorContainer=Color(0xFF962E2E))
-private val Dark=darkColorScheme(primary=Color(0xFFA9C4E6),onPrimary=Color(0xFF20334D),background=Color(0xFF1B2027),surface=Color(0xFF282F38),onSurface=Color(0xFFE7EDF5),onBackground=Color(0xFFE7EDF5),secondaryContainer=Color(0xFF354B68),onSecondaryContainer=Color(0xFFE0EBFA),error=Color(0xFFFFB3B3),errorContainer=Color(0xFF632B2B),onErrorContainer=Color(0xFFFFDADA))
 private val fmt=DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))
 private fun label(date:String?):String= date?.let{LocalDate.parse(it).format(fmt)} ?: "Без срока"
 private fun status(t:Task,today:LocalDate):String = if(t.paused) "На паузе" else if(t.closed) "Завершено" else t.due?.let { val d=LocalDate.parse(it); when { d<today -> "Просрочено · ${java.time.temporal.ChronoUnit.DAYS.between(d,today)} дн."; d==today -> "Сегодня"; else -> label(it) } } ?: "Без срока"
-@Composable fun ZaraneeTheme(content:@Composable ()->Unit){MaterialTheme(colorScheme=if(isSystemInDarkTheme())Dark else Light,content=content)}
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
-@Composable fun ZaraneeApp(dao:TaskDao,onLockChanged:()->Unit={}){
+@Composable fun ZaraneeApp(dao:TaskDao,onLockChanged:()->Unit={},onDataChanged:()->Unit={},showAds:Boolean=false){
     ZaraneeTheme{
         val tasks by dao.observe().collectAsStateWithLifecycle(initialValue=emptyList())
         val trash by dao.trash().collectAsStateWithLifecycle(initialValue=emptyList())
@@ -53,10 +51,11 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
         var confirmChecklistId by rememberSaveable{mutableStateOf<String?>(null)}
         var historyId by rememberSaveable{mutableStateOf<String?>(null)}
         var more by remember{mutableStateOf(false)}
+        val contextTips=remember{contextTipKeys()}
         val context=LocalContext.current
         val templates=remember{TemplateCatalog.load(context)}
         val completedHistory=history.filterNot{it.skipped}
-        LaunchedEffect(tasks,assets){Reminders.refresh(context)}
+        LaunchedEffect(tasks,assets){kotlinx.coroutines.delay(200);onDataChanged()}
         val prefs=remember{context.getSharedPreferences("tutorial",0)}
         var guide by rememberSaveable{mutableIntStateOf(if(prefs.getBoolean("done",false)) -1 else prefs.getInt("step",0).coerceIn(0,3))}
         fun changeGuide(step:Int){guide=step;prefs.edit().putInt("step",step).putBoolean("done",step<0).apply()}
@@ -77,9 +76,11 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
         fun runAction(action:suspend ()->Unit){scope.launch{try{action()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){snack.showSnackbar("Не удалось сохранить изменения. Попробуй ещё раз.")}}}
         fun finishTask(t:Task,allowIncomplete:Boolean=false){runAction{val id=dao.complete(t.id,t.revision,today,allowIncomplete=allowIncomplete);if(id!=null&&snack.showSnackbar("Выполнено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed){if(!dao.undo(id))snack.showSnackbar("Дело уже изменено. Отмена недоступна.")}}}
         if(guide>=0){Tutorial(guide,::changeGuide)}else{
-        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};Box{IconButton(onClick={more=true}){Icon(Icons.Default.MoreVert,"Ещё")};DropdownMenu(expanded=more,onDismissRequest={more=false}){DropdownMenuItem(text={Text("История")},onClick={more=false;historyId=null;tab=4});DropdownMenuItem(text={Text("Корзина")},onClick={more=false;tab=5});DropdownMenuItem(text={Text("Резервные копии")},onClick={more=false;tab=6});DropdownMenuItem(text={Text("Шаблоны")},onClick={more=false;tab=7});DropdownMenuItem(text={Text("Защита")},onClick={more=false;tab=8});DropdownMenuItem(text={Text("Обучение")},onClick={more=false;changeGuide(0)})}}})},snackbarHost={SnackbarHost(snack)},bottomBar={NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(onClick={editId=null;newAssetId=null;templateId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
+        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};Box{IconButton(onClick={more=true}){Icon(Icons.Default.MoreVert,"Ещё")};DropdownMenu(expanded=more,onDismissRequest={more=false}){DropdownMenuItem(text={Text("История")},onClick={more=false;historyId=null;tab=4});DropdownMenuItem(text={Text("Корзина")},onClick={more=false;tab=5});DropdownMenuItem(text={Text("Резервные копии")},onClick={more=false;tab=6});DropdownMenuItem(text={Text("Шаблоны")},onClick={more=false;tab=7});DropdownMenuItem(text={Text("Настройки")},onClick={more=false;tab=9});DropdownMenuItem(text={Text("Защита")},onClick={more=false;tab=8});DropdownMenuItem(text={Text("Обучение")},onClick={more=false;changeGuide(0)})}}})},snackbarHost={SnackbarHost(snack)},bottomBar={Column{if(showAds&&(tab==0||tab==3)&&!editor&&deleteId==null&&moveId==null&&skipId==null&&detailsId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&!more)ru.epbloger.zaranee.ads.ZaraneeAdBanner();NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }}},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(onClick={editId=null;newAssetId=null;templateId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
             LazyColumn(Modifier.fillMaxSize().padding(inset),contentPadding=PaddingValues(16.dp,12.dp,16.dp,100.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                if(tab in contextTips)item{ContextHint(tab)}
                 when(tab){
+                    9->{item{SettingsPanel(onBackup={tab=6},onLock={tab=8},onReminders={reminderDialog=true},onTutorial={changeGuide(0)})}}
                     8->{item{ru.epbloger.zaranee.security.LockSettingsPanel(onLockChanged)}}
                     7->{item{TemplatePanel(templates,onPick={templateId=it.id;editId=null;newAssetId=null;editor=true},onBulk={selected->runAction{dao.insertMany(selected.map{it.toTask(today)});tab=0;snack.showSnackbar("Дела добавлены")}})}}
                     6->{item{ru.epbloger.zaranee.backup.BackupPanel(dao)}}
@@ -92,7 +93,7 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
                         item{OutlinedButton(onClick={planDialog=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.CalendarMonth,null);Spacer(Modifier.width(8.dp));Text("Распределить дела на неделю")}}
                         item{OutlinedTextField(query,{query=it},label={Text("Поиск дел")},leadingIcon={Icon(Icons.Default.Search,null)},modifier=Modifier.fillMaxWidth(),singleLine=true)}
                         item{FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Все","Сегодня","Готово","Пауза").forEach{v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(v)})}}}
-                        val visible=tasks.filter{t->t.title.lowercase().replace('ё','е').contains(query.lowercase().replace('ё','е'))&&when(filter){"Сегодня"->!t.closed&&isDue(t,today,assets);"Готово"->t.closed;"Пауза"->t.paused;else->!t.closed&&!t.paused}}
+                        val visible=tasks.filter{t->(t.title+" "+t.category+" "+t.notes).lowercase().replace('ё','е').contains(query.lowercase().replace('ё','е'))&&when(filter){"Сегодня"->!t.closed&&isDue(t,today,assets);"Готово"->t.closed;"Пауза"->t.paused;else->!t.closed&&!t.paused}}.sortedWith(compareByDescending<Task>{isDue(it,today,assets)}.thenByDescending{it.priority}.thenBy{it.due?:"9999-12-31"}.thenBy{it.title})
                         if(visible.isEmpty())item{Text(if(tasks.isEmpty())"Добавь первое дело — например, замену фильтра." else "Здесь пока нет дел.")}
                         items(visible,key={it.id}){t->TaskCard(t,today,asset=assets.firstOrNull{it.id==t.assetId},onDone={if(t.checklistComplete())finishTask(t)else confirmChecklistId=t.id},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onDelete={deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipId=t.id}}else null)}
                     }
@@ -127,7 +128,7 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
                 Text("Ежедневная сводка около 9:00 и личные напоминания в каждом деле. Android может задержать доставку при энергосбережении.")
                 Text(if(allowed)"Уведомления разрешены" else "Уведомления отключены",color=if(allowed)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Ежедневная сводка",Modifier.weight(1f));Switch(checked=enabled,onCheckedChange={enabled=it;Reminders.setEnabled(context,it)})}
-                Row(verticalAlignment=Alignment.CenterVertically){Text(if(locked)"Названия скрыты защитой PIN" else "Скрывать названия в уведомлениях",Modifier.weight(1f));Switch(checked=hideDetails,enabled=!locked,onCheckedChange={hideDetails=it;Reminders.setHideDetails(context,it)})}
+                Row(verticalAlignment=Alignment.CenterVertically){Text(if(locked)"Названия скрыты защитой PIN" else "Скрывать названия в уведомлениях",Modifier.weight(1f));Switch(checked=hideDetails,enabled=!locked,onCheckedChange={hideDetails=it;scope.launch{Reminders.setHideDetails(context,it)}})}
                 if(!allowed)OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33)permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)else Reminders.openSettings(context)}){Text("Разрешить уведомления")}
                 OutlinedButton(onClick={Reminders.openSettings(context)}){Text("Настройки телефона")}
                 OutlinedButton(enabled=allowed,onClick={Reminders.test(context)}){Text("Проверить уведомление")}
@@ -137,7 +138,7 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
     }
 }
 @Composable private fun TaskCard(t:Task,today:LocalDate,asset:Asset?=null,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onPause:(()->Unit)?=null,onSkip:(()->Unit)?=null,onDetails:(()->Unit)?=null,onHistory:(()->Unit)?=null,onToggleStep:((Int)->Unit)?=null){
-    val dark=isSystemInDarkTheme();val overdue=t.due?.let{it<today.toString()}==true&&!t.closed
+    val dark=MaterialTheme.colorScheme.surface.luminance()<0.5f;val overdue=t.due?.let{it<today.toString()}==true&&!t.closed
     Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(t.title,style=MaterialTheme.typography.titleMedium);Text(status(t,today),color=if(overdue)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface);Text("${t.category} · ${t.minutes} мин",style=MaterialTheme.typography.bodySmall)
         if(asset!=null){Text(asset.title,style=MaterialTheme.typography.bodySmall);counterLabel(t,asset)?.let{Text(it,color=if(isDue(t,today,listOf(asset)))MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)}}
@@ -201,7 +202,8 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
     val flex=flexible.toIntOrNull()
     val extrasValid=(strict||flex!=null&&flex in 0..30)&&notes.length<=2000&&checklist.length<=2500&&steps.size<=20&&steps.all{it.length<=120}
     val reminderValid=!reminderOn||mode==Mode.UNSCHEDULED.name||(reminderMinute!=null&&lead!=null&&lead in 0..365)
-    var advanced by rememberSaveable{mutableStateOf(initial!=null||defaultAssetId!=null)}
+    var advanced by rememberSaveable{mutableStateOf(defaultAssetId!=null)}
+    var modeMenu by remember{mutableStateOf(false)}
     var picker by rememberSaveable{mutableStateOf(false)}
     val parsed=runCatching{LocalDate.parse(date)}.getOrNull()
     val n=count.toIntOrNull();val m=minutes.toIntOrNull()
@@ -210,7 +212,12 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
     val valid=title.isNotBlank()&&title.length<=200&&parsed!=null&&(!repeating||(n!=null&&n in 1..3650))&&m!=null&&m in 1..1440&&(mode!=Mode.WEEKDAYS.name||weekdays.isNotEmpty())&&counterValid&&reminderValid&&extrasValid
     AlertDialog(onDismissRequest=onClose,title={Text(if(creating)"Новое дело" else "Редактировать дело")},text={LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
         item{OutlinedTextField(title,{title=it},label={Text("Название")},modifier=Modifier.fillMaxWidth().testTag("task-title"),singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})}
-        item{Text("Когда повторять?");FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(Mode.RELATIVE to "От выполнения",Mode.FIXED to "По расписанию",Mode.ONCE to "Один раз",Mode.UNSCHEDULED to "Без срока",Mode.WEEKDAYS to "Дни недели",Mode.MONTH_DAY to "Каждый месяц",Mode.YEARLY to "Каждый год").forEach{(v,s)->FilterChip(selected=mode==v.name,onClick={mode=v.name},label={Text(s)})}}}
+        item{
+            Text("Как часто повторять?")
+            val modes=listOf(Mode.RELATIVE to "После выполнения",Mode.FIXED to "По расписанию",Mode.ONCE to "Один раз",Mode.UNSCHEDULED to "Без срока",Mode.WEEKDAYS to "По дням недели",Mode.MONTH_DAY to "Каждый месяц",Mode.YEARLY to "Каждый год")
+            Box{OutlinedButton(onClick={modeMenu=true},modifier=Modifier.fillMaxWidth()){Text(modes.first{it.first.name==mode}.second,Modifier.weight(1f));Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(expanded=modeMenu,onDismissRequest={modeMenu=false}){modes.forEach{(m,s)->DropdownMenuItem(text={Text(s)},onClick={mode=m.name;modeMenu=false})}}}
+            Text(when(mode){Mode.RELATIVE.name->"Следующий срок отсчитывается от выполнения.";Mode.FIXED.name->"Даты не сдвигаются из-за позднего выполнения.";Mode.ONCE.name->"Напоминание на одну дату.";Mode.UNSCHEDULED.name->"Можно записывать выполнение в любое время.";else->"Выбери первый срок и параметры."},style=MaterialTheme.typography.bodySmall)
+        }
         if(repeating){item{OutlinedTextField(count,{count=it},label={Text("Интервал")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true);FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(UnitOfTime.DAY to "Дни",UnitOfTime.WEEK to "Недели",UnitOfTime.MONTH to "Месяцы",UnitOfTime.YEAR to "Годы").forEach{(v,s)->FilterChip(selected=unit==v.name,onClick={unit=v.name},label={Text(s)})}}}}
         if(mode==Mode.WEEKDAYS.name)item{FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEachIndexed{i,s->FilterChip(selected=i+1 in weekdays,onClick={days=(if(i+1 in weekdays)weekdays-(i+1) else weekdays+(i+1)).sorted().joinToString(",")},label={Text(s)})}}}
         if(mode!=Mode.UNSCHEDULED.name)item{OutlinedButton(onClick={picker=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Event,null);Spacer(Modifier.width(8.dp));Text("Первый срок: ${label(date)}")}}

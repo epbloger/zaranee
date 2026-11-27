@@ -43,7 +43,7 @@ private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(Biomet
             Spacer(Modifier.height(12.dp))
             Button(enabled=!busy&&LockStore.valid(pin)&&seconds==0L,onClick={
                 busy=true;val entered=pin;pin=""
-                scope.launch{try{val ok=withContext(Dispatchers.Default){LockStore.verify(context,entered)};if(ok)onUnlock()else message="Неверный PIN-код"}catch(_:Exception){message="Не удалось проверить PIN-код"}finally{busy=false}}
+                scope.launch{try{val ok=withContext(Dispatchers.Default){LockStore.verify(context,entered)};if(ok)onUnlock()else message="Неверный PIN-код"}catch(e:CancellationException){throw e}catch(_:Exception){message="Не удалось проверить PIN-код"}finally{busy=false}}
             },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Открыть")}
             if(LockStore.biometric(context)&&supported(context))OutlinedButton(enabled=!busy,onClick={
                 busy=true
@@ -95,10 +95,10 @@ private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(Biomet
         }},confirmButton={Button(enabled=valid&&!busy,onClick={
             busy=true;val current=old;val next=if(disabling)null else pin;val allowBio=bio
             scope.launch{try{
-                val ok=withContext(Dispatchers.Default){LockStore.configure(context,if(enabled)current else null,next,allowBio)}
+                val ok=ru.epbloger.zaranee.notifications.Reminders.changeProtection(context){withContext(Dispatchers.Default){LockStore.configure(context,if(enabled)current else null,next,allowBio)}}
                 if(ok){enabled=LockStore.enabled(context);dialog=false;old="";pin="";repeat="";onChanged()}
                 else error=if(LockStore.remaining(context)>0)"Слишком много попыток. Подожди минуту." else "Неверный текущий PIN"
-            }catch(_:Exception){error="Не удалось сохранить настройки"}finally{busy=false}}
+            }catch(e:CancellationException){throw e}catch(_:Exception){error="Не удалось сохранить настройки"}finally{busy=false}}
         }){Text(if(disabling)"Отключить" else "Сохранить")}},dismissButton={TextButton(enabled=!busy,onClick={dialog=false;old="";pin="";repeat=""}){Text("Отмена")}})
     }
 }

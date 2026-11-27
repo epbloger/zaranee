@@ -38,8 +38,10 @@ object Reminders {
     suspend fun <T> replaceData(c:Context,block:suspend ()->T):T=deliveryLock.withLock{dailyLock.withLock{
         val p=prefs(c);val edit=p.edit().putLong("epoch",epoch(c)+1).remove("last");p.all.keys.filter{it.startsWith("sent:")||it.startsWith("snooze:")}.forEach{edit.remove(it)};require(edit.commit());protectionChanged(c);block()
     }}
+    suspend fun <T> withDataLock(block:suspend ()->T):T=deliveryLock.withLock{block()}
+    suspend fun <T> changeProtection(c:Context,block:suspend ()->T):T=deliveryLock.withLock{dailyLock.withLock{val result=block();val p=prefs(c);p.edit().putLong("epoch",epoch(c)+1).remove("last").commit();protectionChanged(c);result}}
     suspend fun guardedAction(c:Context,expectedEpoch:Long,block:suspend ()->Unit)=deliveryLock.withLock{if(epoch(c)==expectedEpoch&&!LockStore.enabled(c))block()}
-    fun setHideDetails(c:Context,value:Boolean){prefs(c).edit().putBoolean("private",value).apply();if(value){val nm=c.getSystemService(NotificationManager::class.java);nm.cancel(ID);nm.activeNotifications.filter{it.id==PERSONAL_ID}.forEach{nm.cancel(it.tag,PERSONAL_ID)}};refresh(c)}
+    suspend fun setHideDetails(c:Context,value:Boolean){changeProtection(c){prefs(c).edit().putBoolean("private",value).commit()}}
     fun refresh(c:Context){WorkManager.getInstance(c.applicationContext).enqueueUniqueWork("reminder-refresh",ExistingWorkPolicy.APPEND_OR_REPLACE,OneTimeWorkRequestBuilder<ReminderWorker>().build())}
     fun allowed(c:Context):Boolean {
         val manager=c.getSystemService(NotificationManager::class.java)
@@ -78,7 +80,7 @@ object Reminders {
         if(prefs(c).getString("last",null)==today)return@withLock
         val tasks=DatabaseHolder.get(c.applicationContext as Application).tasks().dueTasks(today)
         if(tasks.isEmpty())return@withLock
-        if(notify(c,ID,"Дела на сегодня: "+tasks.size,if(hideDetails(c))"Открой приложение, чтобы посмотреть дела." else tasks.take(5).joinToString("\n"){it.title}+(if(tasks.size>5)"\nИ ещё "+(tasks.size-5) else "")))
+        if(notify(c,ID,if(hideDetails(c))"Пора заняться делами" else "Дела на сегодня: "+tasks.size,if(hideDetails(c))"Открой приложение, чтобы посмотреть дела." else tasks.take(5).joinToString("\n"){it.title}+(if(tasks.size>5)"\nИ ещё "+(tasks.size-5) else "")))
             prefs(c).edit().putString("last",today).apply()
     }
     private fun personalAction(c:Context,id:String,revision:Long,action:String):PendingIntent{
@@ -107,11 +109,8 @@ object Reminders {
             val snooze=p.getString("snooze:"+t.id,null)?.split("|")?.takeIf{it.size==2&&it[0]==token}?.get(1)?.let{runCatching{LocalDateTime.parse(it)}.getOrNull()}
             if(!ReminderPolicy.ready(due,requireNotNull(t.reminderMinute),t.reminderLeadDays,now,snooze))continue
             val private=hideDetails(c)
-            val deliveryKey=token+"|"+(snooze?.toString()?:"")
-            if(p.getString("sent:"+t.id,null)==deliveryKey){
-                if(private)manager.cancel(t.id,PERSONAL_ID)
-                continue
-            }
+            val deliveryKey=token+"|"+(snooze?.toString()?:"")+"|"+private
+            if(p.getString("sent:"+t.id,null)==deliveryKey)continue
             if(dao.get(t.id)?.revision!=t.revision)continue
             val open=PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val extras=android.os.Bundle().apply{putLong("zaranee_revision",t.revision)}
