@@ -10,7 +10,7 @@ object CalendarProjection{
         if(due in from..to)result+=CalendarOccurrence(due,false)
         if(due<today||due>to||due>today.plusDays(366)||rule.mode==Mode.ONCE||rule.mode==Mode.UNSCHEDULED)return result
         val end=minOf(to,today.plusDays(366))
-        var current=due
+        var current:LocalDate=due
         var anchor=original?:due
         repeat(367){
             val next=Schedule.next(rule,anchor,current)?:return result
