@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.epbloger.zaranee.domain.BackupEncryption
 import ru.epbloger.zaranee.domain.FileIntegrity
@@ -32,36 +33,48 @@ private fun writeVerified(resolver:ContentResolver,uri:Uri,bytes:ByteArray){
 
 class BackupSession:ViewModel(){
     var exportPassword:CharArray?=null
-    override fun onCleared(){exportPassword?.fill(' ');exportPassword=null}
+    var busy by mutableStateOf(false)
+    var protectedInput by mutableStateOf<ByteArray?>(null)
+    var pending by mutableStateOf<BackupSnapshot?>(null)
+    var passwordError by mutableStateOf(false)
+    var message by mutableStateOf<String?>(null)
+    var epoch:Long?=null
+    fun discardInput(){protectedInput?.fill(0);session.discardInput();session.passwordError=false}
+    fun resetIfStale(current:Long){
+        if(epoch==null){epoch=current;return}
+        if(epoch!=current&&!busy){discardInput();session.pending=null;exportPassword?.fill(' ');exportPassword=null;epoch=current}
+    }
+    override fun onCleared(){exportPassword?.fill(' ');exportPassword=null;discardInput();session.pending=null}
 }
 @Composable fun BackupPanel(dao:TaskDao){
-    val context=LocalContext.current
-    val scope=rememberCoroutineScope()
+    val context=LocalContext.current.applicationContext
+    val session:BackupSession=viewModel()
+    val scope=session.viewModelScope
     val safetyFile=remember{File(context.noBackupFilesDir,"before-restore.json")}
-    var busy by remember{mutableStateOf(false)}
+    val session.busy=session.busy
     var protectExport by remember{mutableStateOf(false)}
     var password by remember{mutableStateOf("")}
     var repeatPassword by remember{mutableStateOf("")}
-    val session:BackupSession=viewModel()
-    var protectedInput by remember{mutableStateOf<ByteArray?>(null)}
-    var passwordError by remember{mutableStateOf(false)}
-    var pending by remember{mutableStateOf<BackupSnapshot?>(null)}
-    var message by rememberSaveable{mutableStateOf<String?>(null)}
+    val session.protectedInput=session.protectedInput
+    val session.passwordError=session.passwordError
+    val session.pending=session.pending
+    val session.message=session.message
     var clear by rememberSaveable{mutableStateOf(false)}
     var confirmText by rememberSaveable{mutableStateOf("")}
-    var safetyExists by remember{mutableStateOf(safetyFile.exists())}
+    val safetyExists=safetyFile.exists()
+    val dataEpoch=Reminders.epoch(context)
+    LaunchedEffect(dataEpoch,busy){session.resetIfStale(dataEpoch)}
     fun operation(success:String?=null,block:suspend ()->Unit){
-        if(busy)return
-        busy=true
+        if(session.busy)return
+        session.busy=true
         scope.launch{
-            try{block();if(success!=null)message=success}
+            try{block();if(success!=null)session.message=success}
             catch(e:kotlinx.coroutines.CancellationException){throw e}
-            catch(e:Exception){message="Не удалось выполнить операцию. Проверь файл и свободное место. Если восстановление не удалось, прежние данные сохранены."}
-            finally{busy=false;safetyExists=safetyFile.exists()}
+            catch(e:Exception){session.message="Не удалось выполнить операцию. Проверь файл и свободное место. Если восстановление не удалось, прежние данные сохранены."}
+            finally{session.busy=false}
         }
     }
-    val pickerFailure={message="Не удалось открыть выбор файла. Попробуй ещё раз."}
-    val dataEpoch=Reminders.epoch(context)
+    val pickerFailure={session.message="Не удалось открыть выбор файла. Попробуй ещё раз."}
     val export=rememberDocumentRequest("backup-plain:"+dataEpoch,ActivityResultContracts.CreateDocument("application/json"),onFailure=pickerFailure){uri->
         if(uri!=null)operation("Резервная копия сохранена. Храни её в безопасном месте."){
             val snapshot=dao.snapshot()
@@ -70,20 +83,20 @@ class BackupSession:ViewModel(){
     }
     val encryptedExport=rememberDocumentRequest("backup-encrypted:"+dataEpoch,ActivityResultContracts.CreateDocument("application/octet-stream"),onFailure={session.exportPassword?.fill(' ');session.exportPassword=null;pickerFailure()}){uri->
         val key=session.exportPassword;session.exportPassword=null
-        if(uri!=null&&key!=null)operation("Защищённая резервная копия сохранена. Не забудь пароль."){
+        if(uri!=null&&key!=null&&!session.busy)operation("Защищённая резервная копия сохранена. Не забудь пароль."){
             try{
                 val snapshot=dao.snapshot()
                 withContext(Dispatchers.IO){val plain=BackupCodec.encode(snapshot);val bytes=try{BackupEncryption.encrypt(plain,key)}finally{plain.fill(0)};writeVerified(context.contentResolver,uri,bytes)}
             }finally{key.fill(' ')}
-        }else{key?.fill(' ');if(uri!=null)message="Пароль не сохранился при возвращении в приложение. Создай защищённую копию заново."}
+        }else{key?.fill(' ');if(uri!=null)session.message="Пароль не сохранился при возвращении в приложение. Создай защищённую копию заново."}
     }
     val importFile=rememberDocumentRequest("backup-import:"+dataEpoch,ActivityResultContracts.OpenDocument(),onFailure=pickerFailure){uri->
         if(uri!=null)operation{
             val bytes=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{input->
                 FileIntegrity.readBounded(input,BackupCodec.MAX_BYTES+BackupEncryption.OVERHEAD)
             }}
-            if(BackupEncryption.protected(bytes)){protectedInput=bytes;password="";passwordError=false}
-            else pending=withContext(Dispatchers.Default){BackupCodec.decode(bytes)}
+            if(BackupEncryption.protected(bytes)){session.protectedInput=bytes;password="";session.passwordError=false}
+            else session.pending=withContext(Dispatchers.Default){BackupCodec.decode(bytes)}
         }
     }
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -93,7 +106,7 @@ class BackupSession:ViewModel(){
         Button(enabled=!busy,onClick={password="";repeatPassword="";protectExport=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Создать защищённую копию")}
         OutlinedButton(enabled=!busy,onClick={export("zaranee-"+LocalDate.now()+".json")},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Копия без пароля")}
         OutlinedButton(enabled=!busy,onClick={importFile(arrayOf("application/json","application/octet-stream","text/plain"))},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Восстановить из файла")}
-        if(safetyExists)OutlinedButton(enabled=!busy,onClick={operation{pending=withContext(Dispatchers.IO){BackupCodec.readSafety(safetyFile)}}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Восстановить предыдущие данные")}
+        if(safetyExists)OutlinedButton(enabled=!busy,onClick={operation{session.pending=withContext(Dispatchers.IO){BackupCodec.readSafety(safetyFile)}}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Восстановить предыдущие данные")}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         HorizontalDivider()
         Text("Удаление всех данных",style=MaterialTheme.typography.titleLarge)
@@ -105,20 +118,21 @@ class BackupSession:ViewModel(){
         OutlinedTextField(password,{password=it.take(128)},label={Text("Пароль (от 8 символов)")},singleLine=true,visualTransformation=PasswordVisualTransformation())
         OutlinedTextField(repeatPassword,{repeatPassword=it.take(128)},label={Text("Повтори пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),isError=repeatPassword.isNotEmpty()&&password!=repeatPassword)
     }},confirmButton={Button(enabled=password.length>=8&&password==repeatPassword,onClick={session.exportPassword?.fill(' ');session.exportPassword=password.toCharArray();password="";repeatPassword="";protectExport=false;encryptedExport("zaranee-"+LocalDate.now()+".zrn")}){Text("Сохранить")}},dismissButton={TextButton(onClick={protectExport=false;password="";repeatPassword=""}){Text("Отмена")}})
-    protectedInput?.let{bytes->AlertDialog(onDismissRequest={if(!busy){protectedInput=null;password=""}},title={Text("Пароль копии")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        OutlinedTextField(password,{password=it.take(128);passwordError=false},label={Text("Пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),isError=passwordError)
+    protectedInput?.let{bytes->AlertDialog(onDismissRequest={if(!session.busy){session.discardInput();password=""}},title={Text("Пароль копии")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        OutlinedTextField(password,{password=it.take(128);session.passwordError=false},label={Text("Пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),isError=passwordError)
         if(passwordError)Text("Неверный пароль или повреждённая копия. Текущие данные не изменены.",color=MaterialTheme.colorScheme.error)
     }},confirmButton={Button(enabled=!busy&&password.length>=8,onClick={
-        val key=password.toCharArray();password="";busy=true
+        if(session.busy)return@Button
+        val key=password.toCharArray();password="";session.busy=true
         scope.launch{
-            try{pending=withContext(Dispatchers.Default){val plain=BackupEncryption.decrypt(bytes,key);try{BackupCodec.decode(plain)}finally{plain.fill(0)}};protectedInput=null}
-            catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){passwordError=true}
-            finally{key.fill(' ');busy=false}
+            try{session.pending=withContext(Dispatchers.Default){val plain=BackupEncryption.decrypt(bytes,key);try{BackupCodec.decode(plain)}finally{plain.fill(0)}};session.discardInput()}
+            catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){session.passwordError=true}
+            finally{key.fill(' ');session.busy=false}
         }
-    }){Text("Открыть")}},dismissButton={TextButton(enabled=!busy,onClick={protectedInput=null;password=""}){Text("Отмена")}})}
+    }){Text("Открыть")}},dismissButton={TextButton(enabled=!busy,onClick={session.discardInput();password=""}){Text("Отмена")}})}
     pending?.let{snapshot->
-        AlertDialog(onDismissRequest={if(!busy)pending=null},title={Text("Восстановить данные?")},text={Text("В копии: ${snapshot.tasks.size} дел, ${snapshot.assets.size} вещей, ${snapshot.completions.size} выполнений, ${snapshot.readings.size} показаний, ${snapshot.attachments.size} файлов. Текущие данные будут заменены. Перед заменой создаётся внутренняя страховочная копия.")},confirmButton={Button(enabled=!busy,onClick={operation("Данные восстановлены."){Reminders.replaceData(context){dao.replaceAll(snapshot,safetyFile);runCatching{File(context.cacheDir,"attachment-view").deleteRecursively()}};pending=null;runCatching{Reminders.schedule(context)}}}){Text("Восстановить")}},dismissButton={TextButton(enabled=!busy,onClick={pending=null}){Text("Отмена")}})
+        AlertDialog(onDismissRequest={if(!session.busy)session.pending=null},title={Text("Восстановить данные?")},text={Text("В копии: ${snapshot.tasks.size} дел, ${snapshot.assets.size} вещей, ${snapshot.completions.size} выполнений, ${snapshot.readings.size} показаний, ${snapshot.attachments.size} файлов. Текущие данные будут заменены. Перед заменой создаётся внутренняя страховочная копия.")},confirmButton={Button(enabled=!busy,onClick={operation("Данные восстановлены."){Reminders.replaceData(context){dao.replaceAll(snapshot,safetyFile);runCatching{File(context.cacheDir,"attachment-view").deleteRecursively()}};session.pending=null;session.epoch=Reminders.epoch(context);runCatching{Reminders.schedule(context)}}}){Text("Восстановить")}},dismissButton={TextButton(enabled=!busy,onClick={session.pending=null}){Text("Отмена")}})
     }
-    if(clear)AlertDialog(onDismissRequest={if(!busy)clear=false},title={Text("Удалить все данные?")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Будут удалены все дела, вещи, история, документы и показания. Рекомендуем сначала создать внешний файл копии.");OutlinedTextField(confirmText,{confirmText=it.take(8)},label={Text("Введи УДАЛИТЬ")},singleLine=true)}},confirmButton={Button(enabled=!busy&&confirmText=="УДАЛИТЬ",onClick={operation("В базе не осталось данных. Если была создана страховочная копия, её можно восстановить на этом экране."){Reminders.replaceData(context){dao.replaceAll(BackupSnapshot(),safetyFile);runCatching{File(context.cacheDir,"attachment-view").deleteRecursively()}};clear=false;confirmText="";runCatching{Reminders.schedule(context)}}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить всё")}},dismissButton={TextButton(enabled=!busy,onClick={clear=false}){Text("Отмена")}})
-    message?.let{AlertDialog(onDismissRequest={message=null},title={Text("Резервные копии")},text={Text(it)},confirmButton={TextButton(onClick={message=null}){Text("Понятно")}})}
+    if(clear&&!busy)AlertDialog(onDismissRequest={if(!busy)clear=false},title={Text("Удалить все данные?")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Будут удалены все дела, вещи, история, документы и показания. Рекомендуем сначала создать внешний файл копии.");OutlinedTextField(confirmText,{confirmText=it.take(8)},label={Text("Введи УДАЛИТЬ")},singleLine=true)}},confirmButton={Button(enabled=!busy&&confirmText=="УДАЛИТЬ",onClick={operation("В базе не осталось данных. Если была создана страховочная копия, её можно восстановить на этом экране."){Reminders.replaceData(context){dao.replaceAll(BackupSnapshot(),safetyFile);runCatching{File(context.cacheDir,"attachment-view").deleteRecursively()}};clear=false;confirmText="";session.epoch=Reminders.epoch(context);runCatching{Reminders.schedule(context)}}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить всё")}},dismissButton={TextButton(enabled=!busy,onClick={clear=false}){Text("Отмена")}})
+    message?.let{AlertDialog(onDismissRequest={session.message=null},title={Text("Резервные копии")},text={Text(it)},confirmButton={TextButton(onClick={session.message=null}){Text("Понятно")}})}
 }

@@ -100,10 +100,11 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var error by rememberSaveable{mutableStateOf<String?>(null)}
     var notice by rememberSaveable{mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope()
-    fun action(block:suspend ()->Unit){scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Не удалось сохранить. Проверь введённые данные."}}}
+    var busy by remember{mutableStateOf(false)}
+    fun action(block:suspend ()->Unit){if(busy)return;busy=true;scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Не удалось сохранить. Проверь введённые данные."}finally{busy=false}}}
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Мои вещи",style=MaterialTheme.typography.headlineMedium)
-        Button(onClick={add=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Добавить вещь")}
+        Button(enabled=!busy,onClick={add=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Добавить вещь")}
         if(assets.isEmpty())Text("Добавь автомобиль, технику или другую вещь, чтобы вести историю обслуживания.")
         if(assets.size>5)OutlinedTextField(assetQuery,{assetQuery=it.take(200);assetLimit=25},label={Text("Найти вещь")},singleLine=true,modifier=Modifier.fillMaxWidth())
         if(assets.any{it.archived})FilterChip(selected=showArchived,onClick={showArchived=!showArchived;assetLimit=25},label={Text("Показать архивные")})
@@ -118,13 +119,13 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                 a.reading?.let{Text("$it ${a.counterUnit}",style=MaterialTheme.typography.headlineSmall)}
                 Text("Дел обслуживания: ${linked.size}")
                 if(!a.archived){
-                    if(a.counterUnit.isNotBlank())OutlinedButton(onClick={readingId=a.id},modifier=Modifier.fillMaxWidth()){Text("Добавить показание")}
-                    Button(onClick={onNewTask(a.id)},modifier=Modifier.fillMaxWidth()){Text("Добавить обслуживание")}
+                    if(a.counterUnit.isNotBlank())OutlinedButton(enabled=!busy,onClick={readingId=a.id},modifier=Modifier.fillMaxWidth()){Text("Добавить показание")}
+                    Button(enabled=!busy,onClick={onNewTask(a.id)},modifier=Modifier.fillMaxWidth()){Text("Добавить обслуживание")}
                 }
                 if(expandedId==a.id){
                     AttachmentPanel(a,dao)
-                    OutlinedButton(onClick={editId=a.id},modifier=Modifier.fillMaxWidth()){Text("Редактировать вещь")}
-                    if(!a.archived&&a.warrantyUntil!=null)OutlinedButton(onClick={action{if(dao.warrantyReminder(a.id,a.revision))notice="Напоминание о гарантии настроено за 14 дней до окончания." else error="Не удалось настроить напоминание."}},modifier=Modifier.fillMaxWidth()){Text("Напомнить об окончании гарантии")}
+                    OutlinedButton(enabled=!busy,onClick={editId=a.id},modifier=Modifier.fillMaxWidth()){Text("Редактировать вещь")}
+                    if(!a.archived&&a.warrantyUntil!=null)OutlinedButton(enabled=!busy,onClick={action{if(dao.warrantyReminder(a.id,a.revision))notice="Напоминание о гарантии настроено за 14 дней до окончания." else error="Не удалось настроить напоминание."}},modifier=Modifier.fillMaxWidth()){Text("Напомнить об окончании гарантии")}
                     if(a.serial.isNotBlank())Text("Серийный номер: "+a.serial)
                     a.purchaseCostMinor?.let{Text("Стоимость покупки: "+Money.rubles(it))}
                     if(a.notes.isNotBlank())Text(a.notes)
@@ -133,27 +134,28 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                     if(linked.size>linkedLimit)TextButton(onClick={linkedLimit+=25}){Text("Показать ещё дела")}
                     val readings by remember(dao,a.id){dao.readings(a.id)}.collectAsState(initial=emptyList())
                     if(readings.isNotEmpty()){Text("История показаний",style=MaterialTheme.typography.titleMedium);readings.take(10).forEach{r->Text("${r.value} ${a.counterUnit} · "+java.time.Instant.ofEpochMilli(r.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate())}}
-                    TextButton(onClick={action{if(!dao.archiveAsset(a.id,a.revision,!a.archived))error="Вещь уже изменена. Попробуй снова."}}){Text(if(a.archived)"Вернуть из архива" else "В архив")}
+                    TextButton(enabled=!busy,onClick={action{if(!dao.archiveAsset(a.id,a.revision,!a.archived))error="Вещь уже изменена. Попробуй снова."}}){Text(if(a.archived)"Вернуть из архива" else "В архив")}
                 }
             }}
         }
         if(visibleAssets.size>assetLimit)OutlinedButton(onClick={assetLimit+=25},modifier=Modifier.fillMaxWidth()){Text("Показать ещё · "+(visibleAssets.size-assetLimit))}
     }
-    if(add)AssetEditor(onClose={add=false},onSave={a->action{dao.insertAsset(a);add=false}})
+    if(add)AssetEditor(saving=busy,onClose={add=false},onSave={a->action{dao.insertAsset(a);add=false}})
     val editing=assets.firstOrNull{it.id==editId}
-    if(editing!=null)key(editing.id){AssetEditor(initial=editing,onClose={editId=null},onSave={a->action{if(dao.editAsset(a,a.revision))editId=null else error="Вещь уже изменена. Открой её заново."}})}
+    if(editing!=null)key(editing.id){AssetEditor(initial=editing,saving=busy,onClose={editId=null},onSave={a->action{if(dao.editAsset(a,a.revision))editId=null else error="Вещь уже изменена. Открой её заново."}})}
     val a=assets.firstOrNull{it.id==readingId}
     if(a!=null)key(a.id){
+        val readingRevision=rememberSaveable{a.revision}
         var value by rememberSaveable{mutableStateOf(a.reading?.toString().orEmpty())}
         val parsed=value.toLongOrNull()
         val valid=parsed!=null&&parsed>=0&&(a.reading==null||parsed>=a.reading)
-        AlertDialog(onDismissRequest={readingId=null},title={Text("Новое показание")},text={OutlinedTextField(value,{value=it.take(24)},label={Text(a.counterUnit)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=value.isNotBlank()&&!valid,supportingText={if(!valid&&value.isNotBlank())Text("Введи число не меньше предыдущего")})},confirmButton={Button(enabled=valid,onClick={action{if(dao.addReading(a.id,a.revision,parsed!!))readingId=null else error="Вещь уже изменена. Попробуй снова."}}){Text("Сохранить")}},dismissButton={TextButton(onClick={readingId=null}){Text("Отмена")}})
+        AlertDialog(onDismissRequest={if(!busy)readingId=null},title={Text("Новое показание")},text={OutlinedTextField(value,{value=it.take(24)},label={Text(a.counterUnit)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=value.isNotBlank()&&!valid,supportingText={if(!valid&&value.isNotBlank())Text("Введи число не меньше предыдущего")})},confirmButton={Button(enabled=valid&&!busy,onClick={action{if(dao.addReading(a.id,readingRevision,parsed!!))readingId=null else error="Вещь уже изменена. Попробуй снова."}}){Text("Сохранить")}},dismissButton={TextButton(enabled=!busy,onClick={readingId=null}){Text("Отмена")}})
     }
     notice?.let{message->AlertDialog(onDismissRequest={notice=null},title={Text("Готово")},text={Text(message)},confirmButton={TextButton(onClick={notice=null}){Text("Понятно")}})}
     error?.let{message->AlertDialog(onDismissRequest={error=null},title={Text("Не удалось выполнить действие")},text={Text(message)},confirmButton={TextButton(onClick={error=null}){Text("Понятно")}})}
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun AssetEditor(initial:Asset?=null,onClose:()->Unit,onSave:(Asset)->Unit){
+@Composable private fun AssetEditor(initial:Asset?=null,saving:Boolean=false,onClose:()->Unit,onSave:(Asset)->Unit){
     val draftId=rememberSaveable{initial?.id?:java.util.UUID.randomUUID().toString()}
     val revision=rememberSaveable{initial?.revision?:0L}
     var title by rememberSaveable{mutableStateOf(initial?.title.orEmpty())}
@@ -172,7 +174,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     val draft=draftFingerprint(title,model,serial,cost,notes,unit,reading,bought,warranty)
     val initialDraft=rememberSaveable{draft}
     var discard by rememberSaveable{mutableStateOf(false)}
-    val dismiss={if(draft!=initialDraft)discard=true else onClose()}
+    val dismiss={if(!saving){if(draft!=initialDraft)discard=true else onClose()}}
     AlertDialog(onDismissRequest=dismiss,title={Text(if(initial==null)"Новая вещь" else "Редактировать вещь")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         OutlinedTextField(title,{title=it.take(201)},label={Text("Название")},singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})
         OutlinedTextField(model,{model=it.take(201)},label={Text("Модель (необязательно)")},singleLine=true,isError=model.length>200,supportingText={if(model.length>200)Text("Не более 200 символов")})
@@ -183,7 +185,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         OutlinedButton(onClick={picker=2}){Text("Гарантия до: "+(warranty?:"не указано"))}
         if(initial==null)OutlinedTextField(unit,{unit=it.take(41);if(it.isBlank())reading=""},label={Text("Счётчик, например км")},singleLine=true,isError=unit.length>40,supportingText={if(unit.length>40)Text("Не более 40 символов")})
         if(initial==null&&unit.isNotBlank())OutlinedTextField(reading,{reading=it.take(24)},label={Text("Текущее показание")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=parsed==null||parsed<0)
-    }},confirmButton={Button(enabled=valid,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed,revision=revision,serial=serial.trim(),purchaseCostMinor=amount,notes=notes.trim()))}){Text("Сохранить")}},dismissButton={TextButton(onClick=dismiss){Text("Отмена")}})
+    }},confirmButton={Button(enabled=valid&&!saving,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed,revision=revision,serial=serial.trim(),purchaseCostMinor=amount,notes=notes.trim()))}){Text("Сохранить")}},dismissButton={TextButton(enabled=!saving,onClick=dismiss){Text("Отмена")}})
     if(discard)DiscardDraftDialog(onKeep={discard=false},onDiscard={discard=false;onClose()})
     if(picker!=0){
         val existing=(if(picker==1)bought else warranty)?.let(LocalDate::parse)
