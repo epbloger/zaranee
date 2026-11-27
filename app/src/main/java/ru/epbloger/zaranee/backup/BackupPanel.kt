@@ -9,6 +9,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import ru.epbloger.zaranee.domain.BackupEncryption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -22,6 +24,12 @@ import java.time.LocalDate
     val scope=rememberCoroutineScope()
     val safetyFile=remember{File(context.noBackupFilesDir,"before-restore.json")}
     var busy by remember{mutableStateOf(false)}
+    var protectExport by remember{mutableStateOf(false)}
+    var password by remember{mutableStateOf("")}
+    var repeatPassword by remember{mutableStateOf("")}
+    var exportPassword by remember{mutableStateOf<CharArray?>(null)}
+    var protectedInput by remember{mutableStateOf<ByteArray?>(null)}
+    var passwordError by remember{mutableStateOf(false)}
     var pending by remember{mutableStateOf<BackupSnapshot?>(null)}
     var message by rememberSaveable{mutableStateOf<String?>(null)}
     var clear by rememberSaveable{mutableStateOf(false)}
@@ -43,14 +51,31 @@ import java.time.LocalDate
             withContext(Dispatchers.IO){val bytes=BackupCodec.encode(snapshot);requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).use{it.write(bytes);it.flush()}}
         }
     }
+    val encryptedExport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
+        val key=exportPassword;exportPassword=null
+        if(uri!=null&&key!=null)operation("Защищённая резервная копия сохранена. Не забудь пароль."){
+            try{
+                val snapshot=dao.snapshot()
+                withContext(Dispatchers.IO){val plain=BackupCodec.encode(snapshot);val bytes=try{BackupEncryption.encrypt(plain,key)}finally{plain.fill(0)};requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).use{it.write(bytes);it.flush()}}
+            }finally{key.fill(' ')}
+        }else{key?.fill(' ');if(uri!=null)message="Пароль не сохранился при возвращении в приложение. Создай защищённую копию заново."}
+    }
     val import=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        if(uri!=null)operation{pending=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{BackupCodec.decode(BackupCodec.read(it))}}}
+        if(uri!=null)operation{
+            val bytes=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{input->
+                val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
+                while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=BackupCodec.MAX_BYTES+BackupEncryption.OVERHEAD);out.write(buffer,0,n)};out.toByteArray()
+            }}
+            if(BackupEncryption.protected(bytes)){protectedInput=bytes;password="";passwordError=false}
+            else pending=withContext(Dispatchers.Default){BackupCodec.decode(bytes)}
+        }
     }
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Резервные копии",style=MaterialTheme.typography.headlineMedium)
         Text("Сохраняй копию дел, истории, вещей, документов и показаний на случай смены телефона.")
-        Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Text("Копия содержит личные данные и пока не зашифрована. Не отправляй её незнакомым людям и не храни в общедоступных папках.",Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSecondaryContainer)}
-        Button(enabled=!busy,onClick={export.launch("zaranee-"+LocalDate.now()+".json")},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Создать резервную копию")}
+        Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Text("Защищённая копия шифруется паролем. Обычная копия содержит открытые личные данные — храни её в безопасном месте.",Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSecondaryContainer)}
+        Button(enabled=!busy,onClick={password="";repeatPassword="";protectExport=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Создать защищённую копию")}
+        OutlinedButton(enabled=!busy,onClick={export.launch("zaranee-"+LocalDate.now()+".json")},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Копия без пароля")}
         OutlinedButton(enabled=!busy,onClick={import.launch(arrayOf("application/json","application/octet-stream","text/plain"))},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Восстановить из файла")}
         if(safetyExists)OutlinedButton(enabled=!busy,onClick={operation{pending=withContext(Dispatchers.IO){BackupCodec.readSafety(safetyFile)}}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Восстановить предыдущие данные")}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -59,9 +84,25 @@ import java.time.LocalDate
         Text("Сначала сохрани резервную копию. Приложение также создаст внутреннюю страховочную копию перед удалением, но она исчезнет при удалении приложения.")
         OutlinedButton(enabled=!busy,onClick={confirmText="";clear=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Удалить все данные")}
     }
+    if(protectExport)AlertDialog(onDismissRequest={protectExport=false;password="";repeatPassword=""},title={Text("Пароль резервной копии")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text("Пароль нужен для восстановления. Если его забыть, расшифровать копию не получится.")
+        OutlinedTextField(password,{password=it.take(128)},label={Text("Пароль (от 8 символов)")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+        OutlinedTextField(repeatPassword,{repeatPassword=it.take(128)},label={Text("Повтори пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),isError=repeatPassword.isNotEmpty()&&password!=repeatPassword)
+    }},confirmButton={Button(enabled=password.length>=8&&password==repeatPassword,onClick={exportPassword=password.toCharArray();password="";repeatPassword="";protectExport=false;encryptedExport.launch("zaranee-"+LocalDate.now()+".zrn")}){Text("Сохранить")}},dismissButton={TextButton(onClick={protectExport=false;password="";repeatPassword=""}){Text("Отмена")}})
+    protectedInput?.let{bytes->AlertDialog(onDismissRequest={if(!busy){protectedInput=null;password=""}},title={Text("Пароль копии")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        OutlinedTextField(password,{password=it.take(128);passwordError=false},label={Text("Пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),isError=passwordError)
+        if(passwordError)Text("Неверный пароль или повреждённая копия. Текущие данные не изменены.",color=MaterialTheme.colorScheme.error)
+    }},confirmButton={Button(enabled=!busy&&password.length>=8,onClick={
+        val key=password.toCharArray();password="";busy=true
+        scope.launch{
+            try{pending=withContext(Dispatchers.Default){val plain=BackupEncryption.decrypt(bytes,key);try{BackupCodec.decode(plain)}finally{plain.fill(0)}};protectedInput=null}
+            catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){passwordError=true}
+            finally{key.fill(' ');busy=false}
+        }
+    }){Text("Открыть")}},dismissButton={TextButton(enabled=!busy,onClick={protectedInput=null;password=""}){Text("Отмена")}})}
     pending?.let{snapshot->
-        AlertDialog(onDismissRequest={if(!busy)pending=null},title={Text("Восстановить данные?")},text={Text("В копии: ${snapshot.tasks.size} дел, ${snapshot.assets.size} вещей, ${snapshot.completions.size} выполнений, ${snapshot.readings.size} показаний, ${snapshot.attachments.size} файлов. Текущие данные будут заменены. Перед заменой создаётся внутренняя страховочная копия.")},confirmButton={Button(enabled=!busy,onClick={operation("Данные восстановлены."){Reminders.replaceData(context){dao.replaceAll(snapshot,safetyFile)};pending=null;runCatching{Reminders.schedule(context)}}}){Text("Восстановить")}},dismissButton={TextButton(enabled=!busy,onClick={pending=null}){Text("Отмена")}})
+        AlertDialog(onDismissRequest={if(!busy)pending=null},title={Text("Восстановить данные?")},text={Text("В копии: ${snapshot.tasks.size} дел, ${snapshot.assets.size} вещей, ${snapshot.completions.size} выполнений, ${snapshot.readings.size} показаний, ${snapshot.attachments.size} файлов. Текущие данные будут заменены. Перед заменой создаётся внутренняя страховочная копия.")},confirmButton={Button(enabled=!busy,onClick={operation("Данные восстановлены."){Reminders.replaceData(context){dao.replaceAll(snapshot,safetyFile);runCatching{File(context.cacheDir,"attachment-view").deleteRecursively()}};pending=null;runCatching{Reminders.schedule(context)}}}){Text("Восстановить")}},dismissButton={TextButton(enabled=!busy,onClick={pending=null}){Text("Отмена")}})
     }
-    if(clear)AlertDialog(onDismissRequest={if(!busy)clear=false},title={Text("Удалить все данные?")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Будут удалены все дела, вещи, история, документы и показания. Рекомендуем сначала создать внешний файл копии.");OutlinedTextField(confirmText,{confirmText=it},label={Text("Введи УДАЛИТЬ")},singleLine=true)}},confirmButton={Button(enabled=!busy&&confirmText=="УДАЛИТЬ",onClick={operation("Все данные удалены. Страховочная копия сохранена."){Reminders.replaceData(context){dao.replaceAll(BackupSnapshot(),safetyFile)};clear=false;confirmText="";runCatching{Reminders.schedule(context)}}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить всё")}},dismissButton={TextButton(enabled=!busy,onClick={clear=false}){Text("Отмена")}})
+    if(clear)AlertDialog(onDismissRequest={if(!busy)clear=false},title={Text("Удалить все данные?")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Будут удалены все дела, вещи, история, документы и показания. Рекомендуем сначала создать внешний файл копии.");OutlinedTextField(confirmText,{confirmText=it},label={Text("Введи УДАЛИТЬ")},singleLine=true)}},confirmButton={Button(enabled=!busy&&confirmText=="УДАЛИТЬ",onClick={operation("Все данные удалены. Страховочная копия сохранена."){Reminders.replaceData(context){dao.replaceAll(BackupSnapshot(),safetyFile);runCatching{File(context.cacheDir,"attachment-view").deleteRecursively()}};clear=false;confirmText="";runCatching{Reminders.schedule(context)}}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить всё")}},dismissButton={TextButton(enabled=!busy,onClick={clear=false}){Text("Отмена")}})
     message?.let{AlertDialog(onDismissRequest={message=null},title={Text("Резервные копии")},text={Text(it)},confirmButton={TextButton(onClick={message=null}){Text("Понятно")}})}
 }

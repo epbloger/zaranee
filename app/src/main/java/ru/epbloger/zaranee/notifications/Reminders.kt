@@ -42,7 +42,7 @@ object Reminders {
     suspend fun <T> changeProtection(c:Context,block:suspend ()->T):T=deliveryLock.withLock{dailyLock.withLock{val result=block();val p=prefs(c);p.edit().putLong("epoch",epoch(c)+1).remove("last").commit();protectionChanged(c);result}}
     suspend fun guardedAction(c:Context,expectedEpoch:Long,block:suspend ()->Unit)=deliveryLock.withLock{if(epoch(c)==expectedEpoch&&!LockStore.enabled(c))block()}
     suspend fun setHideDetails(c:Context,value:Boolean){changeProtection(c){prefs(c).edit().putBoolean("private",value).commit()}}
-    fun refresh(c:Context){WorkManager.getInstance(c.applicationContext).enqueueUniqueWork("reminder-refresh",ExistingWorkPolicy.APPEND_OR_REPLACE,OneTimeWorkRequestBuilder<ReminderWorker>().build())}
+    fun refresh(c:Context){WorkManager.getInstance(c.applicationContext).enqueueUniqueWork("reminder-refresh",ExistingWorkPolicy.REPLACE,OneTimeWorkRequestBuilder<ReminderWorker>().build())}
     fun allowed(c:Context):Boolean {
         val manager=c.getSystemService(NotificationManager::class.java)
         return (Build.VERSION.SDK_INT<33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) &&

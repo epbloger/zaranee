@@ -41,7 +41,8 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     val month=YearMonth.parse(monthKey)
     val title=month.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru")))
     val active=tasks.filterNot{it.closed||it.deleted||it.paused}
-    val counts=active.groupingBy{it.due}.eachCount()
+    val projections=remember(active,month,today){active.flatMap{task->ru.epbloger.zaranee.domain.CalendarProjection.dates(task.rule(),task.due?.let(LocalDate::parse),task.originalDue?.let(LocalDate::parse),today,month.atDay(1),month.atEndOfMonth()).map{occurrence->task to occurrence}}}
+    val counts=projections.groupingBy{it.second.date.toString()}.eachCount()
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Календарь",style=MaterialTheme.typography.headlineMedium)
         Card{Column(Modifier.fillMaxWidth().padding(8.dp)){
@@ -71,10 +72,10 @@ internal fun counterLabel(t:Task,a:Asset):String?{
             TextButton(onClick={monthKey=YearMonth.from(today).toString();selected=today.toString()}){Text("Сегодня")}
         }}
         Text(LocalDate.parse(selected).format(DateTimeFormatter.ofPattern("d MMMM",Locale.forLanguageTag("ru"))),style=MaterialTheme.typography.titleLarge)
-        val dayTasks=active.filter{it.due==selected}
+        val dayTasks=projections.filter{it.second.date.toString()==selected}
         if(dayTasks.isEmpty())Text("На этот день нет назначенных дел.")
-        dayTasks.forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(14.dp)){Text(t.title,style=MaterialTheme.typography.titleMedium);Text("${t.minutes} мин · ${t.category}");assets.firstOrNull{it.id==t.assetId}?.let{Text(it.title)}}}}
-        Text("Здесь показаны ближайшие назначенные выполнения. После выполнения регулярного дела появится его новый срок.",style=MaterialTheme.typography.bodySmall)
+        dayTasks.forEach{(t,occurrence)->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(14.dp)){Text(t.title,style=MaterialTheme.typography.titleMedium);if(occurrence.projected)Text("Ориентировочно",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.tertiary);Text("${t.minutes} мин · ${t.category}");assets.firstOrNull{it.id==t.assetId}?.let{Text(it.title)}}}}
+        Text("Ближайший срок — назначенный. Последующие повторения на год вперёд — ориентировочные; они могут измениться после выполнения или переноса.",style=MaterialTheme.typography.bodySmall)
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)
