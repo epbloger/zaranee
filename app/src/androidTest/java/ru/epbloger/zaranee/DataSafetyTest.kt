@@ -90,4 +90,15 @@ class DataSafetyTest{
         assertTrue(runCatching{dao.insert(task().copy(assetId="missing"))}.isFailure)
         assertTrue(dao.snapshot().tasks.isEmpty())
     }
+
+    @Test fun pauseAndSkipAreDistinctFromCompletion()=runBlocking{
+        val t=task();dao.insert(t)
+        assertTrue(dao.setPaused(t.id,0,true));assertTrue(dao.dueTasks(today.toString()).isEmpty())
+        assertNull(dao.complete(t.id,1,today))
+        assertTrue(dao.setPaused(t.id,1,false))
+        val id=requireNotNull(dao.skip(t.id,2,today))
+        val row=dao.snapshot().completions.single()
+        assertTrue(row.skipped);assertEquals(today.plusDays(7).toString(),dao.get(t.id)!!.due)
+        assertTrue(dao.undo(id));assertEquals(t.due,dao.get(t.id)!!.due)
+    }
 }

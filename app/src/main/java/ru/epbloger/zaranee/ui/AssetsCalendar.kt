@@ -19,7 +19,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal fun isDue(task:Task,today:LocalDate,assets:List<Asset>):Boolean{
-    if(task.deleted||task.closed)return false
+    if(task.deleted||task.closed||task.paused)return false
     val reading=assets.firstOrNull{it.id==task.assetId}?.reading
     val base=task.counterBase
     val step=task.counterStep
@@ -37,7 +37,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var selected by rememberSaveable{mutableStateOf(today.toString())}
     val month=YearMonth.parse(monthKey)
     val title=month.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru")))
-    val active=tasks.filterNot{it.closed||it.deleted}
+    val active=tasks.filterNot{it.closed||it.deleted||it.paused}
     val counts=active.groupingBy{it.due}.eachCount()
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Календарь",style=MaterialTheme.typography.headlineMedium)

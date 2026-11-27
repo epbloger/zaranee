@@ -33,8 +33,8 @@ private val Light=lightColorScheme(primary=Color(0xFF506F97),onPrimary=Color.Whi
 private val Dark=darkColorScheme(primary=Color(0xFFA9C4E6),onPrimary=Color(0xFF20334D),background=Color(0xFF1B2027),surface=Color(0xFF282F38),onSurface=Color(0xFFE7EDF5),onBackground=Color(0xFFE7EDF5),secondaryContainer=Color(0xFF354B68),onSecondaryContainer=Color(0xFFE0EBFA),error=Color(0xFFFFB3B3),errorContainer=Color(0xFF632B2B),onErrorContainer=Color(0xFFFFDADA))
 private val fmt=DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))
 private fun label(date:String?):String= date?.let{LocalDate.parse(it).format(fmt)} ?: "Без срока"
-private fun status(t:Task,today:LocalDate):String = if(t.closed) "Завершено" else t.due?.let { val d=LocalDate.parse(it); when { d<today -> "Просрочено · ${java.time.temporal.ChronoUnit.DAYS.between(d,today)} дн."; d==today -> "Сегодня"; else -> label(it) } } ?: "Без срока"
-@OptIn(ExperimentalMaterial3Api::class)
+private fun status(t:Task,today:LocalDate):String = if(t.paused) "На паузе" else if(t.closed) "Завершено" else t.due?.let { val d=LocalDate.parse(it); when { d<today -> "Просрочено · ${java.time.temporal.ChronoUnit.DAYS.between(d,today)} дн."; d==today -> "Сегодня"; else -> label(it) } } ?: "Без срока"
+@OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable fun ZaraneeApp(dao:TaskDao){
     MaterialTheme(colorScheme=if(isSystemInDarkTheme()) Dark else Light){
         val tasks by dao.observe().collectAsStateWithLifecycle(initialValue=emptyList())
@@ -42,8 +42,13 @@ private fun status(t:Task,today:LocalDate):String = if(t.closed) "Заверше
         val history by dao.history().collectAsStateWithLifecycle(initialValue=emptyList())
         val assets by dao.assets().collectAsStateWithLifecycle(initialValue=emptyList())
         var newAssetId by rememberSaveable{mutableStateOf<String?>(null)}
+        var templateId by rememberSaveable{mutableStateOf<String?>(null)}
+        var freeTime by rememberSaveable{mutableStateOf(false)}
+        var skipId by rememberSaveable{mutableStateOf<String?>(null)}
         var more by remember{mutableStateOf(false)}
         val context=LocalContext.current
+        val templates=remember{TemplateCatalog.load(context)}
+        val completedHistory=history.filterNot{it.skipped}
         val prefs=remember{context.getSharedPreferences("tutorial",0)}
         var guide by rememberSaveable{mutableIntStateOf(if(prefs.getBoolean("done",false)) -1 else prefs.getInt("step",0).coerceIn(0,3))}
         fun changeGuide(step:Int){guide=step;prefs.edit().putInt("step",step).putBoolean("done",step<0).apply()}
@@ -62,33 +67,39 @@ private fun status(t:Task,today:LocalDate):String = if(t.closed) "Заверше
         val snack=remember{SnackbarHostState()}
         fun runAction(action:suspend ()->Unit){scope.launch{try{action()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){snack.showSnackbar("Не удалось сохранить изменения. Попробуй ещё раз.")}}}
         if(guide>=0){Tutorial(guide,::changeGuide)}else{
-        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};Box{IconButton(onClick={more=true}){Icon(Icons.Default.MoreVert,"Ещё")};DropdownMenu(expanded=more,onDismissRequest={more=false}){DropdownMenuItem(text={Text("История")},onClick={more=false;tab=4});DropdownMenuItem(text={Text("Корзина")},onClick={more=false;tab=5});DropdownMenuItem(text={Text("Резервные копии")},onClick={more=false;tab=6});DropdownMenuItem(text={Text("Обучение")},onClick={more=false;changeGuide(0)})}}})},snackbarHost={SnackbarHost(snack)},bottomBar={NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(onClick={editId=null;newAssetId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
+        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};Box{IconButton(onClick={more=true}){Icon(Icons.Default.MoreVert,"Ещё")};DropdownMenu(expanded=more,onDismissRequest={more=false}){DropdownMenuItem(text={Text("История")},onClick={more=false;tab=4});DropdownMenuItem(text={Text("Корзина")},onClick={more=false;tab=5});DropdownMenuItem(text={Text("Резервные копии")},onClick={more=false;tab=6});DropdownMenuItem(text={Text("Шаблоны")},onClick={more=false;tab=7});DropdownMenuItem(text={Text("Обучение")},onClick={more=false;changeGuide(0)})}}})},snackbarHost={SnackbarHost(snack)},bottomBar={NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(onClick={editId=null;newAssetId=null;templateId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
             LazyColumn(Modifier.fillMaxSize().padding(inset),contentPadding=PaddingValues(16.dp,12.dp,16.dp,100.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 when(tab){
+                    7->{item{TemplatePanel(templates,onPick={templateId=it.id;editId=null;newAssetId=null;editor=true},onBulk={selected->runAction{dao.insertMany(selected.map{it.toTask(today)});tab=0;snack.showSnackbar("Дела добавлены")}})}}
                     6->{item{ru.epbloger.zaranee.backup.BackupPanel(dao)}}
-                    1->{item{CalendarPanel(tasks,assets,today){id->editId=id;newAssetId=null;editor=true}}}
-                    2->{item{AssetsPanel(assets,tasks,dao,onNewTask={id->newAssetId=id;editId=null;editor=true},onTask={id->editId=id;newAssetId=null;editor=true})}}
+                    1->{item{CalendarPanel(tasks,assets,today){id->editId=id;newAssetId=null;templateId=null;editor=true}}}
+                    2->{item{AssetsPanel(assets,tasks,dao,onNewTask={id->newAssetId=id;editId=null;templateId=null;editor=true},onTask={id->editId=id;newAssetId=null;templateId=null;editor=true})}}
                     0->{
                         item{Text("Мои дела",style=MaterialTheme.typography.headlineMedium);Text(today.format(fmt))}
-                        item{val active=tasks.filterNot{it.closed};val due=active.count{isDue(it,today,assets)};val done=history.count{it.completed==today.toString()};Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(16.dp)){Text("Сегодня",style=MaterialTheme.typography.titleMedium);Text("$due требуют внимания · $done выполнено");LinearProgressIndicator(progress={if(due+done==0)0f else done.toFloat()/(due+done)},modifier=Modifier.fillMaxWidth().padding(top=12.dp))}}}
+                        item{val active=tasks.filterNot{it.closed||it.paused};val due=active.count{isDue(it,today,assets)};val done=completedHistory.count{it.completed==today.toString()};Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(16.dp)){Text("Сегодня",style=MaterialTheme.typography.titleMedium);Text("$due требуют внимания · $done выполнено");LinearProgressIndicator(progress={if(due+done==0)0f else done.toFloat()/(due+done)},modifier=Modifier.fillMaxWidth().padding(top=12.dp))}}}
+                        item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){FilledTonalButton(onClick={tab=7},modifier=Modifier.weight(1f)){Text("Шаблоны")};FilledTonalButton(onClick={freeTime=true},modifier=Modifier.weight(1f)){Text("Есть время")}}}
                         item{OutlinedTextField(query,{query=it},label={Text("Поиск дел")},leadingIcon={Icon(Icons.Default.Search,null)},modifier=Modifier.fillMaxWidth(),singleLine=true)}
-                        item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Все","Сегодня","Готово").forEach{v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(v)})}}}
-                        val visible=tasks.filter{t->t.title.lowercase().replace('ё','е').contains(query.lowercase().replace('ё','е'))&&when(filter){"Сегодня"->!t.closed&&isDue(t,today,assets);"Готово"->t.closed;else->!t.closed}}
+                        item{FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Все","Сегодня","Готово","Пауза").forEach{v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(v)})}}}
+                        val visible=tasks.filter{t->t.title.lowercase().replace('ё','е').contains(query.lowercase().replace('ё','е'))&&when(filter){"Сегодня"->!t.closed&&isDue(t,today,assets);"Готово"->t.closed;"Пауза"->t.paused;else->!t.closed&&!t.paused}}
                         if(visible.isEmpty())item{Text(if(tasks.isEmpty())"Добавь первое дело — например, замену фильтра." else "Здесь пока нет дел.")}
-                        items(visible,key={it.id}){t->TaskCard(t,today,asset=assets.firstOrNull{it.id==t.assetId},onDone={runAction{val id=dao.complete(t.id,t.revision,today);if(id!=null&&snack.showSnackbar("Выполнено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed){if(!dao.undo(id))snack.showSnackbar("Дело уже изменено. Отмена недоступна.")}}},onMove={moveId=t.id},onEdit={editId=t.id;newAssetId=null;editor=true},onDelete={deleteId=t.id})}
+                        items(visible,key={it.id}){t->TaskCard(t,today,asset=assets.firstOrNull{it.id==t.assetId},onDone={runAction{val id=dao.complete(t.id,t.revision,today);if(id!=null&&snack.showSnackbar("Выполнено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed){if(!dao.undo(id))snack.showSnackbar("Дело уже изменено. Отмена недоступна.")}}},onMove={moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onDelete={deleteId=t.id},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipId=t.id}}else null)}
                     }
-                    4->{item{Text("История",style=MaterialTheme.typography.headlineMedium)};if(history.isEmpty())item{Text("Здесь появятся выполненные дела.")};items(history,key={it.id}){c->Card{Column(Modifier.padding(16.dp)){Text(c.title,style=MaterialTheme.typography.titleMedium);Text("Выполнено ${label(c.completed)}");Text("${c.minutes} мин · ${c.category}")}}}}
-                    3->{item{Text("Статистика",style=MaterialTheme.typography.headlineMedium)};item{Card{Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Выполнено дел: ${history.size}");Text("Время (по оценке): ${history.sumOf{it.minutes.toLong()}} мин");val scheduled=history.filter{it.scheduled!=null};Text(if(scheduled.isEmpty())"Вовремя: пока нет данных" else "Вовремя: ${scheduled.count{it.completed<=it.scheduled!!}*100/scheduled.size}%");history.groupingBy{it.category}.eachCount().forEach{(cat,n)->Text("$cat · $n");LinearProgressIndicator(progress={n.toFloat()/history.size},modifier=Modifier.fillMaxWidth())}}}}}
+                    4->{item{Text("История",style=MaterialTheme.typography.headlineMedium)};if(history.isEmpty())item{Text("Здесь появятся выполненные дела.")};items(history,key={it.id}){c->Card{Column(Modifier.padding(16.dp)){Text(c.title,style=MaterialTheme.typography.titleMedium);Text((if(c.skipped)"Пропущено " else "Выполнено ")+label(c.completed));Text(if(c.skipped)c.category else "${c.minutes} мин · ${c.category}")}}}}
+                    3->{item{Text("Статистика",style=MaterialTheme.typography.headlineMedium)};item{Card{Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Выполнено дел: ${completedHistory.size}");Text("Пропущено: ${history.count{it.skipped}}");Text("Время (по оценке): ${completedHistory.sumOf{it.minutes.toLong()}} мин");val scheduled=completedHistory.filter{it.scheduled!=null};Text(if(scheduled.isEmpty())"Вовремя: пока нет данных" else "Вовремя: ${scheduled.count{it.completed<=it.scheduled!!}*100/scheduled.size}%");completedHistory.groupingBy{it.category}.eachCount().forEach{(cat,n)->Text("$cat · $n");LinearProgressIndicator(progress={n.toFloat()/completedHistory.size},modifier=Modifier.fillMaxWidth())}}}}}
                     5->{item{Text("Корзина",style=MaterialTheme.typography.headlineMedium);Text("Удалённые дела можно вернуть. История сохраняется.")};items(trash,key={it.id}){t->Card{Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text(t.title,Modifier.weight(1f));TextButton(onClick={runAction{dao.setDeleted(t.id,t.revision,false)}}){Text("Вернуть")}}}}}
                 }
             }
         }
         val editing=tasks.firstOrNull{it.id==editId}
-        if(editor && (editId==null || editing!=null))key(editId){TaskEditor(initial=editing,assets=assets,defaultAssetId=newAssetId,onClose={editor=false},onSave={t->runAction{if(editing==null){dao.insert(t)}else if(!dao.edit(t,editing.revision)){snack.showSnackbar("Дело уже изменилось. Открой его заново.");editor=false;return@runAction};editor=false;snack.showSnackbar("Дело сохранено")}})}
+        val template=remember(templateId){templates.firstOrNull{it.id==templateId}?.toTask(today)}
+        if(editor && (editId==null || editing!=null))key(editId){TaskEditor(initial=editing?:template,creating=editing==null,assets=assets,defaultAssetId=newAssetId,onClose={editor=false},onSave={t->runAction{if(editing==null){dao.insert(t)}else if(!dao.edit(t,editing.revision)){snack.showSnackbar("Дело уже изменилось. Открой его заново.");editor=false;return@runAction};editor=false;snack.showSnackbar("Дело сохранено")}})}
         val deleting=tasks.firstOrNull{it.id==deleteId}
         if(deleting!=null)AlertDialog(onDismissRequest={deleteId=null},title={Text("Переместить в корзину?")},text={Text("«${deleting.title}». История сохранится, дело можно восстановить.")},confirmButton={Button(onClick={deleteId=null;runAction{dao.setDeleted(deleting.id,deleting.revision,true)}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить")}},dismissButton={TextButton(onClick={deleteId=null}){Text("Отмена")}})
         val moving=tasks.firstOrNull{it.id==moveId}
         if(moving!=null)AlertDialog(onDismissRequest={moveId=null},title={Text("Перенести дело")},text={Text("Выбери новый срок этого выполнения.")},confirmButton={Row{TextButton(onClick={moveId=null;runAction{dao.move(moving.id,moving.revision,today.plusDays(1))}}){Text("На завтра")};TextButton(onClick={moveId=null;runAction{dao.move(moving.id,moving.revision,today.plusWeeks(1))}}){Text("На неделю")}}},dismissButton={TextButton(onClick={moveId=null}){Text("Отмена")}})
+        val skipping=tasks.firstOrNull{it.id==skipId}
+        if(skipping!=null)AlertDialog(onDismissRequest={skipId=null},title={Text("Пропустить выполнение?")},text={Text("Это дело не будет считаться выполненным. Следующий срок рассчитается по расписанию.")},confirmButton={Button(onClick={skipId=null;runAction{val id=dao.skip(skipping.id,skipping.revision,today);if(id!=null&&snack.showSnackbar("Выполнение пропущено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed)dao.undo(id)}}){Text("Пропустить")}},dismissButton={TextButton(onClick={skipId=null}){Text("Отмена")}})
+        if(freeTime)FreeTimeDialog(tasks,assets,today,onClose={freeTime=false},onTask={id->freeTime=false;editId=id;templateId=null;newAssetId=null;editor=true})
         if(reminderDialog){
             var enabled by remember{mutableStateOf(Reminders.enabled(context))}
             val allowed=remember(permissionRefresh){Reminders.allowed(context)}
@@ -104,22 +115,24 @@ private fun status(t:Task,today:LocalDate):String = if(t.closed) "Заверше
         }
     }
 }
-@Composable private fun TaskCard(t:Task,today:LocalDate,asset:Asset?=null,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit){
+@Composable private fun TaskCard(t:Task,today:LocalDate,asset:Asset?=null,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onPause:(()->Unit)?=null,onSkip:(()->Unit)?=null){
     val dark=isSystemInDarkTheme();val overdue=t.due?.let{it<today.toString()}==true&&!t.closed
     Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(t.title,style=MaterialTheme.typography.titleMedium);Text(status(t,today),color=if(overdue)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface);Text("${t.category} · ${t.minutes} мин",style=MaterialTheme.typography.bodySmall)
         if(asset!=null){Text(asset.title,style=MaterialTheme.typography.bodySmall);counterLabel(t,asset)?.let{Text(it,color=if(isDue(t,today,listOf(asset)))MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)}}
-        if(!t.closed){Button(onClick=onDone,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),colors=ButtonDefaults.buttonColors(containerColor=if(dark)Color(0xFF31533D)else Color(0xFFD4E8D9),contentColor=if(dark)Color(0xFFE0F5E6)else Color(0xFF28543A))){Icon(Icons.Default.Check,null);Spacer(Modifier.width(8.dp));Text("Выполнено")}}
+        if(!t.closed&&!t.paused){Button(onClick=onDone,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),colors=ButtonDefaults.buttonColors(containerColor=if(dark)Color(0xFF31533D)else Color(0xFFD4E8D9),contentColor=if(dark)Color(0xFFE0F5E6)else Color(0xFF28543A))){Icon(Icons.Default.Check,null);Spacer(Modifier.width(8.dp));Text("Выполнено")}}
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-            if(!t.closed)FilledTonalIconButton(onClick=onMove,modifier=Modifier.size(48.dp),colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=if(dark)Color(0xFF584321)else Color(0xFFF5E2BF),contentColor=if(dark)Color(0xFFFFE7B7)else Color(0xFF785014))){Icon(Icons.Default.Event,"Перенести")}
+            if(!t.closed&&!t.paused)FilledTonalIconButton(onClick=onMove,modifier=Modifier.size(48.dp),colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=if(dark)Color(0xFF584321)else Color(0xFFF5E2BF),contentColor=if(dark)Color(0xFFFFE7B7)else Color(0xFF785014))){Icon(Icons.Default.Event,"Перенести")}
             FilledTonalIconButton(onClick=onEdit,modifier=Modifier.size(48.dp)){Icon(Icons.Default.Edit,"Редактировать")}
+            if(!t.closed&&onPause!=null)FilledTonalIconButton(onClick=onPause,modifier=Modifier.size(48.dp)){Icon(if(t.paused)Icons.Default.PlayArrow else Icons.Default.Pause,if(t.paused)"Возобновить" else "Пауза")}
+            if(onSkip!=null)FilledTonalIconButton(onClick=onSkip,modifier=Modifier.size(48.dp)){Icon(Icons.Default.SkipNext,"Пропустить")}
             Spacer(Modifier.weight(1f))
             FilledTonalIconButton(onClick=onDelete,modifier=Modifier.size(48.dp),colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.errorContainer,contentColor=MaterialTheme.colorScheme.onErrorContainer)){Icon(Icons.Default.DeleteOutline,"Удалить")}
         }
     }}
 }
 @OptIn(ExperimentalLayoutApi::class,ExperimentalMaterial3Api::class)
-@Composable private fun TaskEditor(initial:Task?,assets:List<Asset> = emptyList(),defaultAssetId:String?=null,onClose:()->Unit,onSave:(Task)->Unit){
+@Composable private fun TaskEditor(initial:Task?,creating:Boolean=initial==null,assets:List<Asset> = emptyList(),defaultAssetId:String?=null,onClose:()->Unit,onSave:(Task)->Unit){
     val draftId=rememberSaveable{initial?.id?:java.util.UUID.randomUUID().toString()}
     var title by rememberSaveable{mutableStateOf(initial?.title?:"")}
     var count by rememberSaveable{mutableStateOf(initial?.interval?.toString()?:"7")}
@@ -142,7 +155,7 @@ private fun status(t:Task,today:LocalDate):String = if(t.closed) "Заверше
     val weekdays=days.split(",").mapNotNull{it.toIntOrNull()}.toSet()
     val repeating=mode==Mode.RELATIVE.name||mode==Mode.FIXED.name
     val valid=title.isNotBlank()&&parsed!=null&&(!repeating||(n!=null&&n in 1..3650))&&m!=null&&m in 1..1440&&(mode!=Mode.WEEKDAYS.name||weekdays.isNotEmpty())&&counterValid
-    AlertDialog(onDismissRequest=onClose,title={Text(if(initial==null)"Новое дело" else "Редактировать дело")},text={LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
+    AlertDialog(onDismissRequest=onClose,title={Text(if(creating)"Новое дело" else "Редактировать дело")},text={LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
         item{OutlinedTextField(title,{title=it},label={Text("Название")},modifier=Modifier.fillMaxWidth(),singleLine=true)}
         item{Text("Когда повторять?");FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(Mode.RELATIVE to "От выполнения",Mode.FIXED to "По расписанию",Mode.ONCE to "Один раз",Mode.UNSCHEDULED to "Без срока",Mode.WEEKDAYS to "Дни недели",Mode.MONTH_DAY to "Каждый месяц",Mode.YEARLY to "Каждый год").forEach{(v,s)->FilterChip(selected=mode==v.name,onClick={mode=v.name},label={Text(s)})}}}
         if(repeating){item{OutlinedTextField(count,{count=it},label={Text("Интервал")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true);FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(UnitOfTime.DAY to "Дни",UnitOfTime.WEEK to "Недели",UnitOfTime.MONTH to "Месяцы",UnitOfTime.YEAR to "Годы").forEach{(v,s)->FilterChip(selected=unit==v.name,onClick={unit=v.name},label={Text(s)})}}}}
