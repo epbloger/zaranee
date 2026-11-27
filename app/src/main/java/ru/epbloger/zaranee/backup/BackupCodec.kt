@@ -78,6 +78,10 @@ object BackupCodec {
             c.assetId?.let{require(assetMap.containsKey(it))}
             require(c.counterReading==null||c.counterReading>=0)
             require(c.previousCounterBase==null||c.previousCounterBase>=0)
+            require(c.costMinor==null||c.costMinor in 0..999999999999L)
+            require(c.actualMinutes==null||c.actualMinutes in 1..1440)
+            require(c.note.length<=2000)
+            require(!c.skipped||(c.costMinor==null&&c.actualMinutes==null&&c.note.isEmpty()))
         }
         for(r in s.readings){
             val a=requireNotNull(assetMap[r.assetId])

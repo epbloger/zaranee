@@ -17,7 +17,7 @@ data class Task(@PrimaryKey val id:String=UUID.randomUUID().toString(), val titl
 }
 @Entity(tableName="completions", indices=[Index("taskId")])
 @Serializable
-data class Completion(@PrimaryKey val id:String=UUID.randomUUID().toString(), val taskId:String, val title:String, val completed:String, val scheduled:String?, val nextDue:String?, val previousClosed:Boolean, val revision:Long, val minutes:Int, val category:String, val assetId:String?=null, val counterReading:Long?=null,val previousCounterBase:Long?=null,val skipped:Boolean=false)
+data class Completion(@PrimaryKey val id:String=UUID.randomUUID().toString(), val taskId:String, val title:String, val completed:String, val scheduled:String?, val nextDue:String?, val previousClosed:Boolean, val revision:Long, val minutes:Int, val category:String, val assetId:String?=null, val counterReading:Long?=null,val previousCounterBase:Long?=null,val skipped:Boolean=false,val costMinor:Long?=null,val actualMinutes:Int?=null,val note:String="")
 @Entity(tableName="assets")
 @Serializable
 data class Asset(@PrimaryKey val id:String=UUID.randomUUID().toString(),val title:String,val model:String="",val purchaseDate:String?=null,val warrantyUntil:String?=null,val counterUnit:String="",val reading:Long?=null,val archived:Boolean=false,val revision:Long=0)
@@ -86,13 +86,19 @@ abstract class TaskDao {
     @Insert abstract suspend fun insertCompletion(completion:Completion)
     @Update abstract suspend fun update(task:Task)
     @Delete abstract suspend fun deleteCompletion(completion:Completion)
-    @Transaction open suspend fun complete(id:String, expectedRevision:Long, today:LocalDate):String? {
+    @Query("SELECT MAX(completed) FROM completions WHERE taskId=:id AND skipped=0") protected abstract suspend fun latestCompletion(id:String):String?
+    @Transaction open suspend fun complete(id:String, expectedRevision:Long, today:LocalDate, costMinor:Long?=null, actualMinutes:Int?=null,note:String=""):String? {
         val t=get(id) ?: return null
         if(t.deleted || t.closed || t.paused || t.revision!=expectedRevision) return null
+        require(costMinor==null||costMinor in 0..999999999999L)
+        require(actualMinutes==null||actualMinutes in 1..1440)
+        require(note.length<=2000)
+        require(today<=LocalDate.now())
+        require(latestCompletion(id)?.let{today.toString()>=it}!=false)
         val next=Schedule.next(t.rule(),t.due?.let(LocalDate::parse),today)?.toString()
         val reading=if(t.counterStep!=null) requireNotNull(t.assetId?.let{getAsset(it)?.reading}) else null
         if(reading!=null)Math.addExact(reading,requireNotNull(t.counterStep))
-        val c=Completion(taskId=t.id,title=t.title,completed=today.toString(),scheduled=t.due,nextDue=next,previousClosed=t.closed,revision=t.revision+1,minutes=t.minutes,category=t.category,assetId=t.assetId,counterReading=reading,previousCounterBase=t.counterBase)
+        val c=Completion(taskId=t.id,title=t.title,completed=today.toString(),scheduled=t.due,nextDue=next,previousClosed=t.closed,revision=t.revision+1,minutes=t.minutes,category=t.category,assetId=t.assetId,counterReading=reading,previousCounterBase=t.counterBase,costMinor=costMinor,actualMinutes=actualMinutes,note=note.trim())
         insertCompletion(c)
         update(t.copy(due=next,closed=t.mode==Mode.ONCE.name&&t.counterStep==null,revision=c.revision,counterBase=reading))
         return c.id

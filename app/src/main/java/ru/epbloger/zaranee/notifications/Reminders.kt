@@ -27,10 +27,11 @@ object Reminders {
     private const val PERSONAL="personal"
     private const val PERSONAL_ID=903
     private val deliveryLock=Mutex()
+    private val dailyLock=Mutex()
     private fun prefs(c:Context)=c.getSharedPreferences("reminders",Context.MODE_PRIVATE)
     fun enabled(c:Context)=prefs(c).getBoolean("enabled",true)
     fun hideDetails(c:Context)=prefs(c).getBoolean("private",false)
-    fun setHideDetails(c:Context,value:Boolean){prefs(c).edit().putBoolean("private",value).apply();refresh(c)}
+    fun setHideDetails(c:Context,value:Boolean){prefs(c).edit().putBoolean("private",value).apply();if(value){val nm=c.getSystemService(NotificationManager::class.java);nm.cancel(ID);nm.activeNotifications.filter{it.id==PERSONAL_ID}.forEach{nm.cancel(it.tag,PERSONAL_ID)}};refresh(c)}
     fun refresh(c:Context){WorkManager.getInstance(c.applicationContext).enqueueUniqueWork("reminder-refresh",ExistingWorkPolicy.APPEND_OR_REPLACE,OneTimeWorkRequestBuilder<ReminderWorker>().build())}
     fun allowed(c:Context):Boolean {
         val manager=c.getSystemService(NotificationManager::class.java)
@@ -63,12 +64,12 @@ object Reminders {
         return try { c.getSystemService(NotificationManager::class.java).notify(id,n);true } catch(_:SecurityException){false}
     }
     fun test(c:Context){notify(c,ID+1,"Напоминания работают","Это проверочное уведомление ЗАРАНЕЕ.")}
-    suspend fun deliver(c:Context) {
-        if(!enabled(c)||!allowed(c))return
+    suspend fun deliver(c:Context)=dailyLock.withLock {
+        if(!enabled(c)||!allowed(c))return@withLock
         val today=LocalDate.now().toString()
-        if(prefs(c).getString("last",null)==today)return
+        if(prefs(c).getString("last",null)==today)return@withLock
         val tasks=DatabaseHolder.get(c.applicationContext as Application).tasks().dueTasks(today)
-        if(tasks.isEmpty())return
+        if(tasks.isEmpty())return@withLock
         if(notify(c,ID,"Дела на сегодня: "+tasks.size,if(hideDetails(c))"Открой приложение, чтобы посмотреть дела." else tasks.take(5).joinToString("\n"){it.title}+(if(tasks.size>5)"\nИ ещё "+(tasks.size-5) else "")))
             prefs(c).edit().putString("last",today).apply()
     }

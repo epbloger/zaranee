@@ -101,4 +101,13 @@ class DataSafetyTest{
         assertTrue(row.skipped);assertEquals(today.plusDays(7).toString(),dao.get(t.id)!!.due)
         assertTrue(dao.undo(id));assertEquals(t.due,dao.get(t.id)!!.due)
     }
+
+    @Test fun completionDetailsRoundTripAndUndo()=runBlocking{
+        val t=task();dao.insert(t)
+        val id=requireNotNull(dao.complete(t.id,0,today,12345,17,"Новый фильтр"))
+        val row=dao.snapshot().completions.single()
+        assertEquals(12345L,row.costMinor!!);assertEquals(17,row.actualMinutes!!);assertEquals("Новый фильтр",row.note)
+        assertEquals(dao.snapshot().normalized(),BackupCodec.decode(BackupCodec.encode(dao.snapshot())).normalized())
+        assertTrue(dao.undo(id));assertTrue(dao.snapshot().completions.isEmpty())
+    }
 }
