@@ -39,28 +39,30 @@ class BackupSession:ViewModel(){
     var passwordError by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var epoch:Long?=null
-    fun discardInput(){protectedInput?.fill(0);session.discardInput();session.passwordError=false}
+    var clear by mutableStateOf(false)
+    var confirmText by mutableStateOf("")
+    fun discardInput(){protectedInput?.fill(0);protectedInput=null;passwordError=false}
     fun resetIfStale(current:Long){
         if(epoch==null){epoch=current;return}
-        if(epoch!=current&&!busy){discardInput();session.pending=null;exportPassword?.fill(' ');exportPassword=null;epoch=current}
+        if(epoch!=current&&!busy){discardInput();pending=null;clear=false;confirmText="";exportPassword?.fill(' ');exportPassword=null;epoch=current}
     }
-    override fun onCleared(){exportPassword?.fill(' ');exportPassword=null;discardInput();session.pending=null}
+    override fun onCleared(){exportPassword?.fill(' ');exportPassword=null;discardInput();pending=null}
 }
 @Composable fun BackupPanel(dao:TaskDao){
     val context=LocalContext.current.applicationContext
     val session:BackupSession=viewModel()
     val scope=session.viewModelScope
     val safetyFile=remember{File(context.noBackupFilesDir,"before-restore.json")}
-    val session.busy=session.busy
+    val busy=session.busy
     var protectExport by remember{mutableStateOf(false)}
     var password by remember{mutableStateOf("")}
     var repeatPassword by remember{mutableStateOf("")}
-    val session.protectedInput=session.protectedInput
-    val session.passwordError=session.passwordError
-    val session.pending=session.pending
-    val session.message=session.message
-    var clear by rememberSaveable{mutableStateOf(false)}
-    var confirmText by rememberSaveable{mutableStateOf("")}
+    val protectedInput=session.protectedInput
+    val passwordError=session.passwordError
+    val pending=session.pending
+    val message=session.message
+    val clear=session.clear
+    val confirmText=session.confirmText
     val safetyExists=safetyFile.exists()
     val dataEpoch=Reminders.epoch(context)
     LaunchedEffect(dataEpoch,busy){session.resetIfStale(dataEpoch)}
@@ -86,7 +88,7 @@ class BackupSession:ViewModel(){
         if(uri!=null&&key!=null&&!session.busy)operation("Защищённая резервная копия сохранена. Не забудь пароль."){
             try{
                 val snapshot=dao.snapshot()
-                withContext(Dispatchers.IO){val plain=BackupCodec.encode(snapshot);val bytes=try{BackupEncryption.encrypt(plain,key)}finally{plain.fill(0)};writeVerified(context.contentResolver,uri,bytes)}
+                withContext(Dispatchers.IO){val plain=BackupCodec.encode(snapshot);val bytes=try{BackupEncryption.encrypt(plain,key)}finally{plain.fill(0)};try{writeVerified(context.contentResolver,uri,bytes)}finally{bytes.fill(0)}}
             }finally{key.fill(' ')}
         }else{key?.fill(' ');if(uri!=null)session.message="Пароль не сохранился при возвращении в приложение. Создай защищённую копию заново."}
     }
@@ -95,8 +97,8 @@ class BackupSession:ViewModel(){
             val bytes=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{input->
                 FileIntegrity.readBounded(input,BackupCodec.MAX_BYTES+BackupEncryption.OVERHEAD)
             }}
-            if(BackupEncryption.protected(bytes)){session.protectedInput=bytes;password="";session.passwordError=false}
-            else session.pending=withContext(Dispatchers.Default){BackupCodec.decode(bytes)}
+            if(BackupEncryption.protected(bytes)){session.discardInput();session.protectedInput=bytes;password="";session.passwordError=false}
+            else session.pending=withContext(Dispatchers.Default){try{BackupCodec.decode(bytes)}finally{bytes.fill(0)}}
         }
     }
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -111,7 +113,7 @@ class BackupSession:ViewModel(){
         HorizontalDivider()
         Text("Удаление всех данных",style=MaterialTheme.typography.titleLarge)
         Text("Сначала сохрани резервную копию. Приложение также создаст внутреннюю страховочную копию перед удалением, но она исчезнет при удалении приложения.")
-        OutlinedButton(enabled=!busy,onClick={confirmText="";clear=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Удалить все данные")}
+        OutlinedButton(enabled=!busy,onClick={session.confirmText="";session.clear=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Удалить все данные")}
     }
     if(protectExport)AlertDialog(onDismissRequest={protectExport=false;password="";repeatPassword=""},title={Text("Пароль резервной копии")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text("Пароль нужен для восстановления. Если его забыть, расшифровать копию не получится.")
@@ -133,6 +135,6 @@ class BackupSession:ViewModel(){
     pending?.let{snapshot->
         AlertDialog(onDismissRequest={if(!session.busy)session.pending=null},title={Text("Восстановить данные?")},text={Text("В копии: ${snapshot.tasks.size} дел, ${snapshot.assets.size} вещей, ${snapshot.completions.size} выполнений, ${snapshot.readings.size} показаний, ${snapshot.attachments.size} файлов. Текущие данные будут заменены. Перед заменой создаётся внутренняя страховочная копия.")},confirmButton={Button(enabled=!busy,onClick={operation("Данные восстановлены."){Reminders.replaceData(context){dao.replaceAll(snapshot,safetyFile);runCatching{File(context.cacheDir,"attachment-view").deleteRecursively()}};session.pending=null;session.epoch=Reminders.epoch(context);runCatching{Reminders.schedule(context)}}}){Text("Восстановить")}},dismissButton={TextButton(enabled=!busy,onClick={session.pending=null}){Text("Отмена")}})
     }
-    if(clear&&!busy)AlertDialog(onDismissRequest={if(!busy)clear=false},title={Text("Удалить все данные?")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Будут удалены все дела, вещи, история, документы и показания. Рекомендуем сначала создать внешний файл копии.");OutlinedTextField(confirmText,{confirmText=it.take(8)},label={Text("Введи УДАЛИТЬ")},singleLine=true)}},confirmButton={Button(enabled=!busy&&confirmText=="УДАЛИТЬ",onClick={operation("В базе не осталось данных. Если была создана страховочная копия, её можно восстановить на этом экране."){Reminders.replaceData(context){dao.replaceAll(BackupSnapshot(),safetyFile);runCatching{File(context.cacheDir,"attachment-view").deleteRecursively()}};clear=false;confirmText="";session.epoch=Reminders.epoch(context);runCatching{Reminders.schedule(context)}}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить всё")}},dismissButton={TextButton(enabled=!busy,onClick={clear=false}){Text("Отмена")}})
+    if(clear&&!busy)AlertDialog(onDismissRequest={if(!busy)session.clear=false},title={Text("Удалить все данные?")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Будут удалены все дела, вещи, история, документы и показания. Рекомендуем сначала создать внешний файл копии.");OutlinedTextField(confirmText,{session.confirmText=it.take(8)},label={Text("Введи УДАЛИТЬ")},singleLine=true)}},confirmButton={Button(enabled=!busy&&confirmText=="УДАЛИТЬ",onClick={operation("В базе не осталось данных. Если была создана страховочная копия, её можно восстановить на этом экране."){Reminders.replaceData(context){dao.replaceAll(BackupSnapshot(),safetyFile);runCatching{File(context.cacheDir,"attachment-view").deleteRecursively()}};session.clear=false;session.confirmText="";session.epoch=Reminders.epoch(context);runCatching{Reminders.schedule(context)}}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить всё")}},dismissButton={TextButton(enabled=!busy,onClick={session.clear=false}){Text("Отмена")}})
     message?.let{AlertDialog(onDismissRequest={session.message=null},title={Text("Резервные копии")},text={Text(it)},confirmButton={TextButton(onClick={session.message=null}){Text("Понятно")}})}
 }
