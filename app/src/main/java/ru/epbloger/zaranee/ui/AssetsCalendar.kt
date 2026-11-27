@@ -23,10 +23,13 @@ import java.util.Locale
 
 internal fun isDue(task:Task,today:LocalDate,assets:List<Asset>):Boolean{
     if(task.deleted||task.closed||task.paused)return false
-    val reading=assets.firstOrNull{it.id==task.assetId}?.reading
-    val base=task.counterBase
-    val step=task.counterStep
-    return task.due?.let{it<=today.toString()}==true || (reading!=null&&base!=null&&step!=null&&reading-base>=step)
+    return task.due?.let{it<=today.toString()}==true || counterDue(task,assets.firstOrNull{it.id==task.assetId})
+}
+internal fun counterDue(task:Task,asset:Asset?):Boolean{
+    val reading=asset?.reading?:return false
+    val base=task.counterBase?:return false
+    val step=task.counterStep?:return false
+    return reading>=base&&reading-base>=step
 }
 internal fun counterLabel(t:Task,a:Asset):String?{
     val reading=a.reading?:return null
@@ -40,9 +43,12 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var selected by rememberSaveable{mutableStateOf(today.toString())}
     val month=YearMonth.parse(monthKey)
     val title=month.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru")))
-    val active=tasks.filterNot{it.closed||it.deleted||it.paused}
+    val active=remember(tasks){tasks.filterNot{it.closed||it.deleted||it.paused}}
+    var dayLimit by rememberSaveable(selected){mutableIntStateOf(30)}
+    val assetsById=remember(assets){assets.associateBy{it.id}}
     val projections=remember(active,month,today){active.flatMap{task->ru.epbloger.zaranee.domain.CalendarProjection.dates(task.rule(),task.due?.let(LocalDate::parse),task.originalDue?.let(LocalDate::parse),today,month.atDay(1),month.atEndOfMonth()).map{occurrence->task to occurrence}}}
-    val counts=projections.groupingBy{it.second.date.toString()}.eachCount()
+    val byDate=remember(projections){projections.groupBy{it.second.date.toString()}}
+    val counts=remember(byDate){byDate.mapValues{it.value.size}}
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Календарь",style=MaterialTheme.typography.headlineMedium)
         Card{Column(Modifier.fillMaxWidth().padding(8.dp)){
@@ -72,9 +78,10 @@ internal fun counterLabel(t:Task,a:Asset):String?{
             TextButton(onClick={monthKey=YearMonth.from(today).toString();selected=today.toString()}){Text("Сегодня")}
         }}
         Text(LocalDate.parse(selected).format(DateTimeFormatter.ofPattern("d MMMM",Locale.forLanguageTag("ru"))),style=MaterialTheme.typography.titleLarge)
-        val dayTasks=projections.filter{it.second.date.toString()==selected}
+        val dayTasks=byDate[selected].orEmpty()
         if(dayTasks.isEmpty())Text("На этот день нет назначенных дел.")
-        dayTasks.forEach{(t,occurrence)->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(14.dp)){Text(t.title,style=MaterialTheme.typography.titleMedium);if(occurrence.projected)Text("Ориентировочно",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.tertiary);Text("${t.minutes} мин · ${t.category}");assets.firstOrNull{it.id==t.assetId}?.let{Text(it.title)}}}}
+        dayTasks.take(dayLimit).forEach{(t,occurrence)->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(14.dp)){Text(t.title,style=MaterialTheme.typography.titleMedium);if(occurrence.projected)Text("Ориентировочно",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.tertiary);Text("${t.minutes} мин · ${t.category}");t.assetId?.let{assetsById[it]}?.let{Text(it.title)}}}}
+        if(dayTasks.size>dayLimit)OutlinedButton(onClick={dayLimit+=30},modifier=Modifier.fillMaxWidth()){Text("Показать ещё · "+(dayTasks.size-dayLimit))}
         Text("Ближайший срок — назначенный. Последующие повторения на год вперёд — ориентировочные; они могут измениться после выполнения или переноса.",style=MaterialTheme.typography.bodySmall)
     }
 }
@@ -85,6 +92,11 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var readingId by rememberSaveable{mutableStateOf<String?>(null)}
     var expandedId by rememberSaveable{mutableStateOf<String?>(null)}
     var showArchived by rememberSaveable{mutableStateOf(false)}
+    var assetQuery by rememberSaveable{mutableStateOf("")}
+    var assetLimit by rememberSaveable{mutableIntStateOf(25)}
+    var linkedLimit by rememberSaveable(expandedId){mutableIntStateOf(25)}
+    val linkedByAsset=remember(tasks){tasks.groupBy{it.assetId}}
+    val visibleAssets=remember(assets,showArchived,assetQuery){val q=ru.epbloger.zaranee.domain.TaskSearchIndex.normalize(assetQuery).trim();assets.filter{a->(!a.archived||showArchived)&&ru.epbloger.zaranee.domain.TaskSearchIndex.normalize(a.title+" "+a.model+" "+a.serial).contains(q)}}
     var error by rememberSaveable{mutableStateOf<String?>(null)}
     var notice by rememberSaveable{mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope()
@@ -93,9 +105,11 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         Text("Мои вещи",style=MaterialTheme.typography.headlineMedium)
         Button(onClick={add=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Добавить вещь")}
         if(assets.isEmpty())Text("Добавь автомобиль, технику или другую вещь, чтобы вести историю обслуживания.")
-        if(assets.any{it.archived})FilterChip(selected=showArchived,onClick={showArchived=!showArchived},label={Text("Архив")})
-        assets.filter{!it.archived||showArchived}.forEach{a->
-            val linked=tasks.filter{it.assetId==a.id}
+        if(assets.size>5)OutlinedTextField(assetQuery,{assetQuery=it;assetLimit=25},label={Text("Найти вещь")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        if(assets.any{it.archived})FilterChip(selected=showArchived,onClick={showArchived=!showArchived;assetLimit=25},label={Text("Показать архивные")})
+        if(assets.isNotEmpty()&&visibleAssets.isEmpty())Text("Нет подходящих вещей.")
+        visibleAssets.take(assetLimit).forEach{a->
+            val linked=linkedByAsset[a.id].orEmpty()
             Card{Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Inventory2,null);Spacer(Modifier.width(8.dp));Text(a.title,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);IconButton(onClick={expandedId=if(expandedId==a.id)null else a.id}){Icon(if(expandedId==a.id)Icons.Default.ExpandLess else Icons.Default.ExpandMore,"Подробнее")}}
                 if(a.model.isNotBlank())Text(a.model)
@@ -115,13 +129,15 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                     a.purchaseCostMinor?.let{Text("Стоимость покупки: "+Money.rubles(it))}
                     if(a.notes.isNotBlank())Text(a.notes)
                     a.purchaseDate?.let{Text("Дата покупки: $it")}
-                    linked.forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(12.dp)){Text(t.title);t.due?.let{Text("Срок: $it",style=MaterialTheme.typography.bodySmall)};counterLabel(t,a)?.let{Text(it,style=MaterialTheme.typography.bodySmall)}}}}
-                    val readings by dao.readings(a.id).collectAsState(initial=emptyList())
+                    linked.take(linkedLimit).forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(12.dp)){Text(t.title);t.due?.let{Text("Срок: $it",style=MaterialTheme.typography.bodySmall)};counterLabel(t,a)?.let{Text(it,style=MaterialTheme.typography.bodySmall)}}}}
+                    if(linked.size>linkedLimit)TextButton(onClick={linkedLimit+=25}){Text("Показать ещё дела")}
+                    val readings by remember(dao,a.id){dao.readings(a.id)}.collectAsState(initial=emptyList())
                     if(readings.isNotEmpty()){Text("История показаний",style=MaterialTheme.typography.titleMedium);readings.take(10).forEach{r->Text("${r.value} ${a.counterUnit} · "+java.time.Instant.ofEpochMilli(r.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate())}}
                     TextButton(onClick={action{if(!dao.archiveAsset(a.id,a.revision,!a.archived))error="Вещь уже изменена. Попробуй снова."}}){Text(if(a.archived)"Вернуть из архива" else "В архив")}
                 }
             }}
         }
+        if(visibleAssets.size>assetLimit)OutlinedButton(onClick={assetLimit+=25},modifier=Modifier.fillMaxWidth()){Text("Показать ещё · "+(visibleAssets.size-assetLimit))}
     }
     if(add)AssetEditor(onClose={add=false},onSave={a->action{dao.insertAsset(a);add=false}})
     val editing=assets.firstOrNull{it.id==editId}

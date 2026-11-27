@@ -2,6 +2,8 @@ package ru.epbloger.zaranee.ui
 
 import android.content.Context
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,7 +51,7 @@ internal object TemplateCatalog{
     var minutes by rememberSaveable{mutableIntStateOf(15)}
     val eligible=tasks.filter{!it.deleted&&!it.closed&&!it.paused&&(isDue(it,today,assets)||it.due==null&&it.counterStep==null)}
     val selected=selectTasks(minutes,eligible.map{t->Candidate(t.id,t.minutes,when{t.due!=null&&t.due<today.toString()->3;isDue(t,today,assets)->2;else->1})})
-    AlertDialog(onDismissRequest=onClose,title={Text("Есть свободное время?")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+    AlertDialog(onDismissRequest=onClose,title={Text("Есть свободное время?")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text("Выбери, сколько минут у тебя есть. Подберём актуальные дела.")
         Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(5,15,30,60).forEach{m->FilterChip(selected=minutes==m,onClick={minutes=m},label={Text(m.toString())})}}
         Text("Подходящие дела · ${selected.sumOf{it.minutes}} мин")

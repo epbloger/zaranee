@@ -13,6 +13,7 @@ import ru.epbloger.zaranee.notifications.Reminders
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -43,10 +44,10 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable fun ZaraneeApp(dao:TaskDao,onLockChanged:()->Unit={},onDataChanged:()->Unit={},showAds:Boolean=false){
     ZaraneeTheme{
-        val tasks by dao.observe().collectAsStateWithLifecycle(initialValue=emptyList())
-        val trash by dao.trash().collectAsStateWithLifecycle(initialValue=emptyList())
-        val history by dao.history().collectAsStateWithLifecycle(initialValue=emptyList())
-        val assets by dao.assets().collectAsStateWithLifecycle(initialValue=emptyList())
+        val tasks by remember(dao){dao.observe()}.collectAsStateWithLifecycle(initialValue=emptyList())
+        val trash by remember(dao){dao.trash()}.collectAsStateWithLifecycle(initialValue=emptyList())
+        val history by remember(dao){dao.history()}.collectAsStateWithLifecycle(initialValue=emptyList())
+        val assets by remember(dao){dao.assets()}.collectAsStateWithLifecycle(initialValue=emptyList())
         var newAssetId by rememberSaveable{mutableStateOf<String?>(null)}
         var templateId by rememberSaveable{mutableStateOf<String?>(null)}
         var addingTemplates by remember{mutableStateOf(false)}
@@ -61,7 +62,7 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
         val contextTips=remember{contextTipKeys()}
         val context=LocalContext.current
         val templates=remember{TemplateCatalog.load(context)}
-        val completedHistory=history.filterNot{it.skipped}
+        val completedHistory=remember(history){history.filterNot{it.skipped}}
         LaunchedEffect(tasks,assets){kotlinx.coroutines.delay(200);onDataChanged()}
         val prefs=remember{context.getSharedPreferences("tutorial",0)}
         var guide by rememberSaveable{mutableIntStateOf(if(prefs.getBoolean("done",false)) -1 else prefs.getInt("step",0).coerceIn(0,3))}
@@ -83,6 +84,11 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
         var moveId by rememberSaveable{mutableStateOf<String?>(null)}
         var today by remember{mutableStateOf(LocalDate.now())}
         LaunchedEffect(Unit){while(true){today=LocalDate.now();kotlinx.coroutines.delay(60_000)}}
+        val assetsById=remember(assets){assets.associateBy{it.id}}
+        val tasksById=remember(tasks){tasks.associateBy{it.id}}
+        val searchIndex=remember(tasks,assetsById,today){TaskSearchIndex(tasks.map{t->SearchTask(t.id,t.title,t.category,t.notes,t.due,t.priority,t.closed,t.paused,counterDue(t,t.assetId?.let{assetsById[it]}))},today.toString())}
+        val visible=remember(searchIndex,query,filter,tasksById){searchIndex.find(query,filter).mapNotNull{tasksById[it]}}
+        val listState=key(tab){rememberLazyListState()}
         val scope=rememberCoroutineScope()
         val snack=remember{SnackbarHostState()}
         BackHandler(enabled=guide<0&&tab!=0&&!editor&&deleteId==null&&moveId==null&&detailsId==null&&skipId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog){tab=0}
@@ -90,7 +96,7 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
         fun finishTask(t:Task,allowIncomplete:Boolean=false){runAction{val id=dao.complete(t.id,t.revision,today,allowIncomplete=allowIncomplete);if(id==null)snack.showSnackbar("Дело уже изменилось. Попробуй ещё раз.");if(id!=null&&snack.showSnackbar("Выполнено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed){if(!dao.undo(id))snack.showSnackbar("Дело уже изменено. Отмена недоступна.")}}}
         if(guide>=0){Tutorial(guide,::changeGuide)}else{
         Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};Box{IconButton(onClick={more=true}){Icon(Icons.Default.MoreVert,"Ещё")};DropdownMenu(expanded=more,onDismissRequest={more=false}){DropdownMenuItem(text={Text("История")},onClick={more=false;historyId=null;tab=4});DropdownMenuItem(text={Text("Корзина")},onClick={more=false;tab=5});DropdownMenuItem(text={Text("Резервные копии")},onClick={more=false;tab=6});DropdownMenuItem(text={Text("Шаблоны")},onClick={more=false;tab=7});DropdownMenuItem(text={Text("Настройки")},onClick={more=false;tab=9});DropdownMenuItem(text={Text("Защита")},onClick={more=false;tab=8});DropdownMenuItem(text={Text("Обучение")},onClick={more=false;changeGuide(0)})}}})},snackbarHost={SnackbarHost(snack)},bottomBar={Column{if(showAds&&(tab==0||tab==3)&&!editor&&deleteId==null&&moveId==null&&skipId==null&&detailsId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&!more)ru.epbloger.zaranee.ads.ZaraneeAdBanner();NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }}},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(modifier=Modifier.testTag("main-add-task").semantics{contentDescription="Добавить дело"},onClick={editId=null;newAssetId=null;templateId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
-            LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("main-list"),contentPadding=PaddingValues(16.dp,12.dp,16.dp,100.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("main-list"),state=listState,contentPadding=PaddingValues(16.dp,12.dp,16.dp,100.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if(tab in contextTips)item{ContextHint(tab)}
                 when(tab){
                     9->{item{SettingsPanel(onBackup={tab=6},onLock={tab=8},onReminders={reminderDialog=true},onTutorial={changeGuide(0)})}}
@@ -101,16 +107,15 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
                     2->{item{AssetsPanel(assets,tasks,dao,onNewTask={id->newAssetId=id;editId=null;templateId=null;editor=true},onTask={id->editId=id;newAssetId=null;templateId=null;editor=true})}}
                     0->{
                         item{Text("Мои дела",style=MaterialTheme.typography.headlineMedium);Text(today.format(fmt))}
-                        item{val active=tasks.filterNot{it.closed||it.paused};val due=active.count{isDue(it,today,assets)};val done=completedHistory.count{it.completed==today.toString()};Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(16.dp)){Text("Сегодня",style=MaterialTheme.typography.titleMedium);Text("$due требуют внимания · $done выполнено");LinearProgressIndicator(progress={if(due+done==0)0f else done.toFloat()/(due+done)},modifier=Modifier.fillMaxWidth().padding(top=12.dp))}}}
+                        item{val due=searchIndex.dueCount;val done=completedHistory.count{it.completed==today.toString()};Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(16.dp)){Text("Сегодня",style=MaterialTheme.typography.titleMedium);Text("$due требуют внимания · $done выполнено");LinearProgressIndicator(progress={if(due+done==0)0f else done.toFloat()/(due+done)},modifier=Modifier.fillMaxWidth().padding(top=12.dp))}}}
                         item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){FilledTonalButton(onClick={tab=7},modifier=Modifier.weight(1f)){Text("Шаблоны")};FilledTonalButton(onClick={freeTime=true},modifier=Modifier.weight(1f)){Text("Есть время")}}}
                         item{OutlinedButton(onClick={planDialog=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.CalendarMonth,null);Spacer(Modifier.width(8.dp));Text("Распределить дела на неделю")}}
                         item{OutlinedTextField(query,{query=it},label={Text("Поиск дел")},leadingIcon={Icon(Icons.Default.Search,null)},modifier=Modifier.fillMaxWidth(),singleLine=true)}
                         item{FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Все","Сегодня","Готово","Пауза").forEach{v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(v)})}}}
-                        val visible=tasks.filter{t->(t.title+" "+t.category+" "+t.notes).lowercase().replace('ё','е').contains(query.lowercase().replace('ё','е'))&&when(filter){"Сегодня"->!t.closed&&isDue(t,today,assets);"Готово"->t.closed;"Пауза"->t.paused;else->!t.closed&&!t.paused}}.sortedWith(compareByDescending<Task>{isDue(it,today,assets)}.thenByDescending{it.priority}.thenBy{it.due?:"9999-12-31"}.thenBy{it.title})
                         if(visible.isEmpty())item{Text(if(tasks.isEmpty())"Добавь первое дело — например, замену фильтра." else "Здесь пока нет дел.")}
-                        items(visible,key={it.id}){t->TaskCard(t,today,asset=assets.firstOrNull{it.id==t.assetId},onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
+                        items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
                     }
-                    4->{item{Text("История",style=MaterialTheme.typography.headlineMedium);if(historyId!=null)TextButton(onClick={historyId=null}){Text("Показать всю историю")}};val shown=history.filter{historyId==null||it.taskId==historyId};item{HistoryExport(dao,historyId,shown.isNotEmpty())};if(shown.isEmpty())item{Text("Здесь появятся выполненные дела.")};items(shown,key={it.id}){c->HistoryCard(c,assets.firstOrNull{it.id==c.assetId})}}
+                    4->{item{Text("История",style=MaterialTheme.typography.headlineMedium);if(historyId!=null)TextButton(onClick={historyId=null}){Text("Показать всю историю")}};val shown=history.filter{historyId==null||it.taskId==historyId};item{HistoryExport(dao,historyId,shown.isNotEmpty())};if(shown.isEmpty())item{Text("Здесь появятся выполненные дела.")};items(shown,key={it.id}){c->HistoryCard(c,c.assetId?.let{assetsById[it]})}}
                     3->{item{StatisticsPanel(history,assets,today)}}
                     5->{item{Text("Корзина",style=MaterialTheme.typography.headlineMedium);Text("Удалённые дела можно вернуть. История сохраняется.")};items(trash,key={it.id}){t->Card{Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text(t.title,Modifier.weight(1f));TextButton(onClick={runAction{dao.setDeleted(t.id,t.revision,false)}}){Text("Вернуть")}}}}}
                 }
