@@ -26,4 +26,13 @@ class DocumentAndCsvTest{
         assertTrue(csv.contains("\"'\t=опасно\""))
         assertTrue(csv.endsWith("\r\n"))
     }
+
+    @Test fun restoredOwnerAcceptsSystemResultExactlyOnce(){
+        val restored=DocumentHandoff<String>("backup-encrypted:4")
+        assertFalse(restored.begin("other"))
+        restored.finish("file")
+        assertNull(restored.consume("backup-encrypted:5"))
+        assertEquals("file",restored.consume("backup-encrypted:4")!!.value)
+        assertNull(restored.consume("backup-encrypted:4"))
+    }
 }

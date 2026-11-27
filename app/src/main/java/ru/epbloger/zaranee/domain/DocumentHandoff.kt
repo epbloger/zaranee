@@ -1,8 +1,8 @@
 package ru.epbloger.zaranee.domain
 
-class DocumentHandoff<T>{
+class DocumentHandoff<T>(initialOwner:String?=null){
     data class Result<T>(val owner:String,val value:T?)
-    var active:String?=null
+    var active:String?=initialOwner
         private set
     var result:Result<T>?=null
         private set

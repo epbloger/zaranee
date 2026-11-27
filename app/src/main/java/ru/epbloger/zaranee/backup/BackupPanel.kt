@@ -53,13 +53,14 @@ class BackupSession:ViewModel(){
         }
     }
     val pickerFailure={message="Не удалось открыть выбор файла. Попробуй ещё раз."}
-    val export=rememberDocumentRequest("backup-plain",ActivityResultContracts.CreateDocument("application/json"),onFailure=pickerFailure){uri->
+    val dataEpoch=Reminders.epoch(context)
+    val export=rememberDocumentRequest("backup-plain:"+dataEpoch,ActivityResultContracts.CreateDocument("application/json"),onFailure=pickerFailure){uri->
         if(uri!=null)operation("Резервная копия сохранена. Храни её в безопасном месте."){
             val snapshot=dao.snapshot()
             withContext(Dispatchers.IO){val bytes=BackupCodec.encode(snapshot);requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).use{it.write(bytes);it.flush()}}
         }
     }
-    val encryptedExport=rememberDocumentRequest("backup-encrypted",ActivityResultContracts.CreateDocument("application/octet-stream"),onFailure={session.exportPassword?.fill(' ');session.exportPassword=null;pickerFailure()}){uri->
+    val encryptedExport=rememberDocumentRequest("backup-encrypted:"+dataEpoch,ActivityResultContracts.CreateDocument("application/octet-stream"),onFailure={session.exportPassword?.fill(' ');session.exportPassword=null;pickerFailure()}){uri->
         val key=session.exportPassword;session.exportPassword=null
         if(uri!=null&&key!=null)operation("Защищённая резервная копия сохранена. Не забудь пароль."){
             try{
@@ -68,7 +69,7 @@ class BackupSession:ViewModel(){
             }finally{key.fill(' ')}
         }else{key?.fill(' ');if(uri!=null)message="Пароль не сохранился при возвращении в приложение. Создай защищённую копию заново."}
     }
-    val importFile=rememberDocumentRequest("backup-import",ActivityResultContracts.OpenDocument(),onFailure=pickerFailure){uri->
+    val importFile=rememberDocumentRequest("backup-import:"+dataEpoch,ActivityResultContracts.OpenDocument(),onFailure=pickerFailure){uri->
         if(uri!=null)operation{
             val bytes=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{input->
                 val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)

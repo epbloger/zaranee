@@ -8,15 +8,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.epbloger.zaranee.domain.DocumentHandoff
 
-class DocumentSession:ViewModel(){
-    private val handoff=DocumentHandoff<Uri>()
+class DocumentSession(private val savedState:SavedStateHandle):ViewModel(){
+    private val handoff=DocumentHandoff<Uri>(savedState.get<String>("document_owner"))
     var sequence by mutableIntStateOf(0)
         private set
-    fun begin(owner:String)=handoff.begin(owner)
-    fun finish(uri:Uri?){handoff.finish(uri);sequence++}
+    fun begin(owner:String):Boolean{
+        if(!handoff.begin(owner))return false
+        savedState["document_owner"]=owner
+        return true
+    }
+    fun finish(uri:Uri?){handoff.finish(uri);savedState.remove<String>("document_owner");sequence++}
     fun consume(owner:String)=handoff.consume(owner)
 }
 class DocumentGateway internal constructor(val session:DocumentSession,private val launchIntent:(Intent)->Unit){

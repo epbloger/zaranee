@@ -108,10 +108,10 @@ object Reminders {
             val due=LocalDate.parse(requireNotNull(t.due))
             val minute=requireNotNull(t.reminderMinute)
             val token=ReminderPolicy.identity(t.occurrence,due,minute,t.reminderLeadDays)
-            val snooze=p.getString("snooze:"+t.id,null)?.split("|")?.takeIf{it.size==2&&it[0]==token}?.get(1)?.toLongOrNull()?.let{runCatching{Instant.ofEpochSecond(it)}.getOrNull()}
+            val snooze=p.getString("snooze:"+t.id,null)?.split("|")?.takeIf{it.size==2&&it[0]==token}?.get(1)?.toLongOrNull()?.let{runCatching{Instant.ofEpochMilli(it)}.getOrNull()}
             if(!ReminderPolicy.readyAt(due,minute,t.reminderLeadDays,now,zone,snooze)){manager.cancel(t.id,PERSONAL_ID);continue}
             val private=hideDetails(c)
-            val deliveryKey=token+"|"+(snooze?.epochSecond?.toString()?:"")
+            val deliveryKey=token+"|"+(snooze?.toEpochMilli()?.toString()?:"")
             val previouslySent=p.getString("sent:"+t.id,null)==deliveryKey
             val current=visible[t.id]
             if(previouslySent&&(current==null||current.notification.extras.getLong("zaranee_revision",-1)==t.revision))continue
@@ -135,7 +135,7 @@ object Reminders {
         if(task.revision!=revision||task.deleted||task.closed||task.paused||task.reminderMinute==null||hideDetails(c))return@guardedAction
         when(action){
             "complete"->dao.complete(id,revision,LocalDate.now())
-            "snooze"->{val due=task.due?.let(LocalDate::parse)?:return@guardedAction;val token=ReminderPolicy.identity(task.occurrence,due,requireNotNull(task.reminderMinute),task.reminderLeadDays);prefs(c).edit().putString("snooze:"+id,token+"|"+ReminderPolicy.snooze(Instant.now()).epochSecond).apply()}
+            "snooze"->{val due=task.due?.let(LocalDate::parse)?:return@guardedAction;val token=ReminderPolicy.identity(task.occurrence,due,requireNotNull(task.reminderMinute),task.reminderLeadDays);prefs(c).edit().putString("snooze:"+id,token+"|"+ReminderPolicy.snooze(Instant.now()).toEpochMilli()).apply()}
             else->return@guardedAction
         }
         c.getSystemService(NotificationManager::class.java).cancel(id,PERSONAL_ID)
