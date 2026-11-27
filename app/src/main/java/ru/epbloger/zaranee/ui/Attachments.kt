@@ -33,7 +33,8 @@ import java.io.File
             try{block()}catch(e:CancellationException){throw e}catch(_:Exception){error="Не удалось открыть или сохранить файл. Поддерживаются PDF, JPG, PNG и WebP до 8 МБ. Общий объём вложений — до 12 МБ, чтобы резервная копия оставалась переносимой."}finally{busy=false}
         }
     }
-    val pick=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+    val pickerOwner="attachment:"+asset.id+":"+ru.epbloger.zaranee.notifications.Reminders.epoch(context)
+    val pick=rememberDocumentRequest(pickerOwner,ActivityResultContracts.OpenDocument(),onFailure={error="Не удалось открыть выбор файла."}){uri->
         if(uri!=null)action{
             val (file,parts)=withContext(Dispatchers.IO){
                 val name=context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0)else null}?:"Документ"
@@ -60,7 +61,7 @@ import java.io.File
             IconButton(enabled=!busy,onClick={deleting=file}){Icon(Icons.Default.DeleteOutline,"Удалить файл "+file.name,tint=MaterialTheme.colorScheme.error)}
         }
     }
-    OutlinedButton(enabled=!busy,onClick={pick.launch(AttachmentData.types.toTypedArray())},modifier=Modifier.fillMaxWidth()){Text("Прикрепить файл")}
+    OutlinedButton(enabled=!busy,onClick={pick(AttachmentData.types.toTypedArray())},modifier=Modifier.fillMaxWidth()){Text("Прикрепить файл")}
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
     deleting?.let{file->AlertDialog(onDismissRequest={deleting=null},title={Text("Удалить файл?")},text={Text("Будет удалён только «"+file.name+"». Вещь, дела и история сохранятся.")},confirmButton={Button(onClick={deleting=null;action{dao.deleteAttachment(file.id,asset.id)}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить")}},dismissButton={TextButton(onClick={deleting=null}){Text("Отмена")}})}
     error?.let{message->AlertDialog(onDismissRequest={error=null},title={Text("Не удалось выполнить действие")},text={Text(message)},confirmButton={TextButton(onClick={error=null}){Text("Понятно")}})}

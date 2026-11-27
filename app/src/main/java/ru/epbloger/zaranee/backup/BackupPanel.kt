@@ -13,6 +13,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.epbloger.zaranee.domain.BackupEncryption
+import ru.epbloger.zaranee.ui.rememberDocumentRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,13 +52,14 @@ class BackupSession:ViewModel(){
             finally{busy=false;safetyExists=safetyFile.exists()}
         }
     }
-    val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
+    val pickerFailure={message="Не удалось открыть выбор файла. Попробуй ещё раз."}
+    val export=rememberDocumentRequest("backup-plain",ActivityResultContracts.CreateDocument("application/json"),onFailure=pickerFailure){uri->
         if(uri!=null)operation("Резервная копия сохранена. Храни её в безопасном месте."){
             val snapshot=dao.snapshot()
             withContext(Dispatchers.IO){val bytes=BackupCodec.encode(snapshot);requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).use{it.write(bytes);it.flush()}}
         }
     }
-    val encryptedExport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
+    val encryptedExport=rememberDocumentRequest("backup-encrypted",ActivityResultContracts.CreateDocument("application/octet-stream"),onFailure={session.exportPassword?.fill(' ');session.exportPassword=null;pickerFailure()}){uri->
         val key=session.exportPassword;session.exportPassword=null
         if(uri!=null&&key!=null)operation("Защищённая резервная копия сохранена. Не забудь пароль."){
             try{
@@ -66,7 +68,7 @@ class BackupSession:ViewModel(){
             }finally{key.fill(' ')}
         }else{key?.fill(' ');if(uri!=null)message="Пароль не сохранился при возвращении в приложение. Создай защищённую копию заново."}
     }
-    val import=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+    val importFile=rememberDocumentRequest("backup-import",ActivityResultContracts.OpenDocument(),onFailure=pickerFailure){uri->
         if(uri!=null)operation{
             val bytes=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{input->
                 val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
@@ -81,8 +83,8 @@ class BackupSession:ViewModel(){
         Text("Сохраняй копию дел, истории, вещей, документов и показаний на случай смены телефона.")
         Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Text("Защищённая копия шифруется паролем. Обычная копия содержит открытые личные данные — храни её в безопасном месте.",Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSecondaryContainer)}
         Button(enabled=!busy,onClick={password="";repeatPassword="";protectExport=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Создать защищённую копию")}
-        OutlinedButton(enabled=!busy,onClick={export.launch("zaranee-"+LocalDate.now()+".json")},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Копия без пароля")}
-        OutlinedButton(enabled=!busy,onClick={import.launch(arrayOf("application/json","application/octet-stream","text/plain"))},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Восстановить из файла")}
+        OutlinedButton(enabled=!busy,onClick={export("zaranee-"+LocalDate.now()+".json")},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Копия без пароля")}
+        OutlinedButton(enabled=!busy,onClick={importFile(arrayOf("application/json","application/octet-stream","text/plain"))},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Восстановить из файла")}
         if(safetyExists)OutlinedButton(enabled=!busy,onClick={operation{pending=withContext(Dispatchers.IO){BackupCodec.readSafety(safetyFile)}}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Восстановить предыдущие данные")}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         HorizontalDivider()
@@ -94,7 +96,7 @@ class BackupSession:ViewModel(){
         Text("Пароль нужен для восстановления. Если его забыть, расшифровать копию не получится.")
         OutlinedTextField(password,{password=it.take(128)},label={Text("Пароль (от 8 символов)")},singleLine=true,visualTransformation=PasswordVisualTransformation())
         OutlinedTextField(repeatPassword,{repeatPassword=it.take(128)},label={Text("Повтори пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),isError=repeatPassword.isNotEmpty()&&password!=repeatPassword)
-    }},confirmButton={Button(enabled=password.length>=8&&password==repeatPassword,onClick={session.exportPassword?.fill(' ');session.exportPassword=password.toCharArray();password="";repeatPassword="";protectExport=false;encryptedExport.launch("zaranee-"+LocalDate.now()+".zrn")}){Text("Сохранить")}},dismissButton={TextButton(onClick={protectExport=false;password="";repeatPassword=""}){Text("Отмена")}})
+    }},confirmButton={Button(enabled=password.length>=8&&password==repeatPassword,onClick={session.exportPassword?.fill(' ');session.exportPassword=password.toCharArray();password="";repeatPassword="";protectExport=false;encryptedExport("zaranee-"+LocalDate.now()+".zrn")}){Text("Сохранить")}},dismissButton={TextButton(onClick={protectExport=false;password="";repeatPassword=""}){Text("Отмена")}})
     protectedInput?.let{bytes->AlertDialog(onDismissRequest={if(!busy){protectedInput=null;password=""}},title={Text("Пароль копии")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         OutlinedTextField(password,{password=it.take(128);passwordError=false},label={Text("Пароль")},singleLine=true,visualTransformation=PasswordVisualTransformation(),isError=passwordError)
         if(passwordError)Text("Неверный пароль или повреждённая копия. Текущие данные не изменены.",color=MaterialTheme.colorScheme.error)

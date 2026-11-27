@@ -13,6 +13,8 @@ import ru.epbloger.zaranee.notifications.Reminders
 import ru.epbloger.zaranee.data.ZaraneeDb
 import ru.epbloger.zaranee.ui.ZaraneeApp
 import ru.epbloger.zaranee.ui.ZaraneeTheme
+import ru.epbloger.zaranee.ui.LocalDocumentGateway
+import ru.epbloger.zaranee.ui.rememberDocumentGateway
 import ru.epbloger.zaranee.security.LockStore
 import ru.epbloger.zaranee.security.PinScreen
 
@@ -27,8 +29,11 @@ class MainActivity : FragmentActivity() {
         Reminders.schedule(this)
         setContent {
             val holder=rememberSaveableStateHolder()
-            if(unlocked)holder.SaveableStateProvider("main"){ZaraneeApp(db.tasks(),onLockChanged={updateProtection()},onDataChanged={Reminders.refresh(this)},showAds=true)}
-            else ZaraneeTheme{PinScreen(this,onUnlock={unlocked=true})}
+            val gateway=rememberDocumentGateway()
+            CompositionLocalProvider(LocalDocumentGateway provides gateway){
+                if(unlocked)holder.SaveableStateProvider("main"){ZaraneeApp(db.tasks(),onLockChanged={updateProtection()},onDataChanged={Reminders.refresh(this)},showAds=true)}
+                else ZaraneeTheme{PinScreen(this,onUnlock={unlocked=true})}
+            }
         }
     }
     private fun updateProtection(){
