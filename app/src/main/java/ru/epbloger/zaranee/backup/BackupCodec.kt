@@ -11,6 +11,7 @@ import java.security.MessageDigest
 import java.time.LocalDate
 import ru.epbloger.zaranee.domain.DataBounds
 import ru.epbloger.zaranee.domain.Mode
+import ru.epbloger.zaranee.domain.TaskStateBounds
 
 @Serializable
 data class BackupSnapshot(@Required val tasks:List<Task> = emptyList(),@Required val completions:List<Completion> = emptyList(),@Required val assets:List<Asset> = emptyList(),@Required val readings:List<Reading> = emptyList(),@Required val attachments:List<Attachment> = emptyList(),@Required val attachmentChunks:List<AttachmentChunk> = emptyList()){
@@ -62,7 +63,7 @@ object BackupCodec {
         val parts=s.attachmentChunks.groupBy{it.attachmentId}
         for(file in s.attachments){require(file.assetId in assetMap);ru.epbloger.zaranee.domain.AttachmentData.decode(file,parts[file.id].orEmpty())}
         for(a in s.assets){
-            title(a.title);date(a.purchaseDate);date(a.warrantyUntil)
+            title(a.title);require(a.id.length<=119);date(a.purchaseDate);date(a.warrantyUntil)
             require(a.revision>=0 && (a.reading==null||a.reading>=0) && (a.counterUnit.isBlank()==(a.reading==null)))
             require(a.purchaseDate==null||a.warrantyUntil==null||a.warrantyUntil>=a.purchaseDate)
             require(a.counterUnit.length<=40&&a.model.length<=200&&a.serial.length<=200&&a.notes.length<=2000&& (a.purchaseCostMinor==null||a.purchaseCostMinor in 0..999999999999L))
@@ -71,8 +72,7 @@ object BackupCodec {
             title(t.title);date(t.anchor);date(t.due);t.rule()
             require(t.minutes in 1..1440&&t.revision>=0&&t.occurrence in 0..t.revision&&t.category.length in 1..100)
             require(t.weekdays.isEmpty()||t.weekdays.split(",").all{it.toIntOrNull() in 1..7})
-            require(t.mode!=Mode.UNSCHEDULED.name||t.due==null)
-            require(!t.closed||t.mode==Mode.ONCE.name&&t.due==null)
+            TaskStateBounds.validate(t.rule(),t.due,t.closed,t.counterStep,t.originalDue)
             require(t.reminderMinute==null||t.reminderMinute in 0..1439)
             require(t.reminderLeadDays in 0..365&&(t.reminderMinute!=null||t.reminderLeadDays==0))
             require(t.priority in 0..2&&t.flexDays in 0..30&&(!t.strictDeadline||t.flexDays==0)&&t.notes.length<=2000)
@@ -101,6 +101,16 @@ object BackupCodec {
             val steps=c.checklist.lines().map{it.trim()}.filter{it.isNotEmpty()}
             require(steps.size<=20&&steps.all{it.length<=120}&&c.checklist.length<=2500&&c.previousCheckedMask in 0..((1L shl steps.size)-1))
             require(!c.skipped||(c.costMinor==null&&c.actualMinutes==null&&c.note.isEmpty()))
+            if(c.revision==task.revision&&!task.deleted){
+                require(task.due==c.nextDue&&task.checklist==c.checklist&&task.assetId==c.assetId)
+                TaskStateBounds.validate(task.rule(),c.scheduled,c.previousClosed,task.counterStep,c.previousOriginalDue)
+                if(task.counterStep!=null){
+                    val reading=requireNotNull(task.assetId?.let{assetMap[it]?.reading})
+                    val previous=requireNotNull(c.previousCounterBase)
+                    require(previous in 0..reading&&c.counterReading==task.counterBase)
+                    DataBounds.counter(previous,task.counterStep)
+                }else require(c.previousCounterBase==null&&c.counterReading==null)
+            }
         }
         for(r in s.readings){
             val a=requireNotNull(assetMap[r.assetId])

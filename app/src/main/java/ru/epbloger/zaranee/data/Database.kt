@@ -50,7 +50,7 @@ abstract class TaskDao {
         require(asset.purchaseCostMinor==null||asset.purchaseCostMinor in 0..Money.MAX_MINOR)
         require(asset.reading==null||asset.reading>=0);require((asset.counterUnit.isBlank())==(asset.reading==null))
         DataBounds.optional(asset.purchaseDate);DataBounds.optional(asset.warrantyUntil)
-        require(asset.counterUnit.length<=40&&asset.revision>=0)
+        require(asset.id.isNotBlank()&&asset.id.length<=119&&asset.counterUnit.length<=40&&asset.revision>=0)
         require(asset.purchaseDate==null||asset.warrantyUntil==null||asset.purchaseDate<=asset.warrantyUntil)
     }
     @Update protected abstract suspend fun updateAsset(asset:Asset)
@@ -63,8 +63,8 @@ abstract class TaskDao {
             val reminder=get("warranty-"+old.id)
             if(reminder!=null&&!reminder.deleted&&reminder.assetId==old.id){
                 val date=updated.warrantyUntil
-                if(date==null)update(reminder.copy(paused=true,reminderMinute=null,reminderLeadDays=0,revision=DataBounds.revision(reminder.revision)))
-                else update(reminder.copy(title=("Гарантия: "+updated.title).take(200),mode=Mode.ONCE.name,anchor=date,due=date,originalDue=null,closed=false,paused=false,strictDeadline=true,flexDays=0,reminderMinute=540,reminderLeadDays=14,revision=DataBounds.revision(reminder.revision)))
+                if(date==null)update(reminder.copy(paused=true,reminderMinute=null,reminderLeadDays=0,revision=DataBounds.revision(reminder.revision),occurrence=DataBounds.revision(reminder.occurrence)))
+                else update(reminder.copy(title=("Гарантия: "+updated.title).take(200),mode=Mode.ONCE.name,anchor=date,due=date,originalDue=null,closed=false,paused=false,strictDeadline=true,flexDays=0,reminderMinute=540,reminderLeadDays=14,revision=DataBounds.revision(reminder.revision),occurrence=DataBounds.revision(reminder.occurrence)))
             }
         }
         return true
@@ -140,7 +140,10 @@ abstract class TaskDao {
     @Transaction open suspend fun snapshot():BackupSnapshot=BackupSnapshot(allTasks(),allCompletions(),allAssets(),allReadings(),allAttachments(),allChunks())
     @Transaction open suspend fun replaceAll(replacement:BackupSnapshot,safetyFile:File){
         BackupCodec.validate(replacement)
-        BackupCodec.writeSafety(safetyFile,snapshot())
+        val previous=snapshot().normalized()
+        if(previous==replacement.normalized())return
+        // An empty database must not overwrite the last recoverable nonempty snapshot.
+        if(previous!=BackupSnapshot()||!safetyFile.exists())BackupCodec.writeSafety(safetyFile,previous)
         clearChunks();clearAttachments();clearCompletions();clearReadings();clearTasks();clearAssets()
         importAssets(replacement.assets);importTasks(replacement.tasks);importReadings(replacement.readings);importCompletions(replacement.completions);importAttachments(replacement.attachments);importChunks(replacement.attachmentChunks)
         require(snapshot().normalized()==replacement.normalized()){"Backup restore verification failed"}
@@ -154,8 +157,7 @@ abstract class TaskDao {
         require(task.revision>=0&&task.occurrence in 0..task.revision&&task.id.isNotBlank()&&task.id.length<=128&&task.category.length in 1..100)
         DataBounds.parse(task.anchor);DataBounds.optional(task.due);DataBounds.optional(task.originalDue)
         require(task.weekdays.isEmpty()||task.weekdays.split(",").all{it.toIntOrNull() in 1..7})
-        require(task.mode!=Mode.UNSCHEDULED.name||task.due==null)
-        require(!task.closed||task.mode==Mode.ONCE.name&&task.due==null)
+        TaskStateBounds.validate(task.rule(),task.due,task.closed,task.counterStep,task.originalDue)
         require(task.reminderMinute==null||task.reminderMinute in 0..1439)
         require(task.reminderLeadDays in 0..365)
         require(task.reminderMinute!=null||task.reminderLeadDays==0)
@@ -191,7 +193,10 @@ abstract class TaskDao {
         val c=getCompletion(id) ?: return false
         val t=get(c.taskId) ?: return false
         if(t.deleted || t.revision!=c.revision) return false
-        update(t.copy(due=c.scheduled,closed=c.previousClosed,revision=DataBounds.revision(t.revision),counterBase=c.previousCounterBase,originalDue=c.previousOriginalDue,checkedMask=c.previousCheckedMask,occurrence=DataBounds.revision(t.occurrence)))
+        if(t.due!=c.nextDue||t.checklist!=c.checklist||t.assetId!=c.assetId)return false
+        val restored=t.copy(due=c.scheduled,closed=c.previousClosed,revision=DataBounds.revision(t.revision),counterBase=c.previousCounterBase,originalDue=c.previousOriginalDue,checkedMask=c.previousCheckedMask,occurrence=DataBounds.revision(t.occurrence))
+        validateLink(restored)
+        update(restored)
         deleteCompletion(c)
         return true
     }

@@ -209,4 +209,34 @@ class DataSafetyTest{
         assertEquals(2,dao.exportHistory(null).completions.size)
         assertEquals(before,dao.snapshot())
     }
+
+    @Test fun repeatedClearCannotEraseRecoveryCopy()=runBlocking{
+        val t=task();dao.insert(t)
+        val original=dao.snapshot()
+        dao.replaceAll(BackupSnapshot(),safety)
+        dao.replaceAll(BackupSnapshot(),safety)
+        assertEquals(original.normalized(),BackupCodec.readSafety(safety).normalized())
+        dao.replaceAll(BackupCodec.readSafety(safety),safety)
+        assertEquals(original.normalized(),dao.snapshot().normalized())
+        assertEquals(original.normalized(),BackupCodec.readSafety(safety).normalized())
+    }
+    @Test fun invalidUndoPayloadCannotReplaceHealthyDatabase()=runBlocking{
+        val t=task();dao.insert(t)
+        dao.complete(t.id,0,today)
+        val before=dao.snapshot()
+        val c=before.completions.single()
+        for(bad in listOf(c.copy(scheduled=null),c.copy(previousClosed=true),c.copy(nextDue=null),c.copy(previousCounterBase=1))){
+            assertTrue(runCatching{dao.replaceAll(before.copy(completions=listOf(bad)),safety)}.isFailure)
+            assertEquals(before,dao.snapshot())
+        }
+        assertFalse(safety.exists())
+    }
+    @Test fun impossibleSchedulesAreRejectedWithoutWrites()=runBlocking{
+        val t=task()
+        assertTrue(runCatching{dao.insert(t.copy(due=null))}.isFailure)
+        val last=DataBounds.latest
+        val otherDay=last.dayOfWeek.value%7+1
+        assertTrue(runCatching{dao.insert(t.copy(mode=Mode.WEEKDAYS.name,anchor=last.toString(),due=last.toString(),weekdays=otherDay.toString()))}.isFailure)
+        assertTrue(dao.snapshot().tasks.isEmpty())
+    }
 }
