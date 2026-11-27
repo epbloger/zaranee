@@ -1,0 +1,147 @@
+package ru.epbloger.zaranee.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import ru.epbloger.zaranee.data.*
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+internal fun isDue(task:Task,today:LocalDate,assets:List<Asset>):Boolean{
+    if(task.deleted||task.closed)return false
+    val reading=assets.firstOrNull{it.id==task.assetId}?.reading
+    val base=task.counterBase
+    val step=task.counterStep
+    return task.due?.let{it<=today.toString()}==true || (reading!=null&&base!=null&&step!=null&&reading-base>=step)
+}
+internal fun counterLabel(t:Task,a:Asset):String?{
+    val reading=a.reading?:return null
+    val base=t.counterBase?:return null
+    val step=t.counterStep?:return null
+    val remaining=(step-(reading-base)).coerceAtLeast(0)
+    return if(remaining==0L)"Пора обслужить · по счётчику" else "Осталось $remaining ${a.counterUnit}"
+}
+@Composable internal fun CalendarPanel(tasks:List<Task>,assets:List<Asset>,today:LocalDate,onTask:(String)->Unit){
+    var monthKey by rememberSaveable{mutableStateOf(YearMonth.from(today).toString())}
+    var selected by rememberSaveable{mutableStateOf(today.toString())}
+    val month=YearMonth.parse(monthKey)
+    val title=month.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru")))
+    val active=tasks.filterNot{it.closed||it.deleted}
+    val counts=active.groupingBy{it.due}.eachCount()
+    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Text("Календарь",style=MaterialTheme.typography.headlineMedium)
+        Card{Column(Modifier.fillMaxWidth().padding(8.dp)){
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                IconButton(onClick={monthKey=month.minusMonths(1).toString();selected=month.minusMonths(1).atDay(1).toString()}){Icon(Icons.Default.ChevronLeft,"Предыдущий месяц")}
+                Text(title.replaceFirstChar{it.titlecase()},style=MaterialTheme.typography.titleMedium)
+                IconButton(onClick={monthKey=month.plusMonths(1).toString();selected=month.plusMonths(1).atDay(1).toString()}){Icon(Icons.Default.ChevronRight,"Следующий месяц")}
+            }
+            Row(Modifier.fillMaxWidth()){listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach{day->Box(Modifier.weight(1f),contentAlignment=Alignment.Center){Text(day,style=MaterialTheme.typography.labelSmall)}}}
+            val offset=month.atDay(1).dayOfWeek.value-1
+            val rows=(offset+month.lengthOfMonth()+6)/7
+            repeat(rows){week->
+                Row(Modifier.fillMaxWidth()){
+                    repeat(7){col->
+                        val day=week*7+col-offset+1
+                        if(day !in 1..month.lengthOfMonth())Spacer(Modifier.weight(1f).height(48.dp))else{
+                            val date=month.atDay(day).toString()
+                            val count=counts[date]?:0
+                            val chosen=selected==date
+                            Surface(onClick={selected=date},modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=MaterialTheme.shapes.small,color=if(chosen)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface){
+                                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){Text(day.toString(),color=if(chosen)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface);if(count>0)Text(count.toString(),style=MaterialTheme.typography.labelSmall,color=if(chosen)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary)}
+                            }
+                        }
+                    }
+                }
+            }
+            TextButton(onClick={monthKey=YearMonth.from(today).toString();selected=today.toString()}){Text("Сегодня")}
+        }}
+        Text(LocalDate.parse(selected).format(DateTimeFormatter.ofPattern("d MMMM",Locale.forLanguageTag("ru"))),style=MaterialTheme.typography.titleLarge)
+        val dayTasks=active.filter{it.due==selected}
+        if(dayTasks.isEmpty())Text("На этот день нет назначенных дел.")
+        dayTasks.forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(14.dp)){Text(t.title,style=MaterialTheme.typography.titleMedium);Text("${t.minutes} мин · ${t.category}");assets.firstOrNull{it.id==t.assetId}?.let{Text(it.title)}}}}
+        Text("Здесь показаны ближайшие назначенные выполнения. После выполнения регулярного дела появится его новый срок.",style=MaterialTheme.typography.bodySmall)
+    }
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun AssetsPanel(assets:List<Asset>,tasks:List<Task>,dao:TaskDao,onNewTask:(String)->Unit,onTask:(String)->Unit){
+    var add by rememberSaveable{mutableStateOf(false)}
+    var readingId by rememberSaveable{mutableStateOf<String?>(null)}
+    var expandedId by rememberSaveable{mutableStateOf<String?>(null)}
+    var showArchived by rememberSaveable{mutableStateOf(false)}
+    var error by rememberSaveable{mutableStateOf<String?>(null)}
+    val scope=rememberCoroutineScope()
+    fun action(block:suspend ()->Unit){scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Не удалось сохранить. Проверь введённые данные."}}}
+    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Text("Мои вещи",style=MaterialTheme.typography.headlineMedium)
+        Button(onClick={add=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Добавить вещь")}
+        if(assets.isEmpty())Text("Добавь автомобиль, технику или другую вещь, чтобы вести историю обслуживания.")
+        if(assets.any{it.archived})FilterChip(selected=showArchived,onClick={showArchived=!showArchived},label={Text("Архив")})
+        assets.filter{!it.archived||showArchived}.forEach{a->
+            val linked=tasks.filter{it.assetId==a.id}
+            Card{Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Inventory2,null);Spacer(Modifier.width(8.dp));Text(a.title,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);IconButton(onClick={expandedId=if(expandedId==a.id)null else a.id}){Icon(if(expandedId==a.id)Icons.Default.ExpandLess else Icons.Default.ExpandMore,"Подробнее")}}
+                if(a.model.isNotBlank())Text(a.model)
+                if(a.archived)Text("В архиве")
+                a.warrantyUntil?.let{Text("Гарантия до: $it",color=if(it<=LocalDate.now().toString())MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)}
+                a.reading?.let{Text("$it ${a.counterUnit}",style=MaterialTheme.typography.headlineSmall)}
+                Text("Дел обслуживания: ${linked.size}")
+                if(!a.archived){
+                    if(a.counterUnit.isNotBlank())OutlinedButton(onClick={readingId=a.id},modifier=Modifier.fillMaxWidth()){Text("Добавить показание")}
+                    Button(onClick={onNewTask(a.id)},modifier=Modifier.fillMaxWidth()){Text("Добавить обслуживание")}
+                }
+                if(expandedId==a.id){
+                    a.purchaseDate?.let{Text("Дата покупки: $it")}
+                    linked.forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(12.dp)){Text(t.title);t.due?.let{Text("Срок: $it",style=MaterialTheme.typography.bodySmall)};counterLabel(t,a)?.let{Text(it,style=MaterialTheme.typography.bodySmall)}}}}
+                    val readings by dao.readings(a.id).collectAsState(initial=emptyList())
+                    if(readings.isNotEmpty()){Text("История показаний",style=MaterialTheme.typography.titleMedium);readings.take(10).forEach{r->Text("${r.value} ${a.counterUnit} · "+java.time.Instant.ofEpochMilli(r.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate())}}
+                    TextButton(onClick={action{if(!dao.archiveAsset(a.id,a.revision,!a.archived))error="Вещь уже изменена. Попробуй снова."}}){Text(if(a.archived)"Вернуть из архива" else "В архив")}
+                }
+            }}
+        }
+    }
+    if(add)AssetEditor(onClose={add=false},onSave={a->action{dao.insertAsset(a);add=false}})
+    val a=assets.firstOrNull{it.id==readingId}
+    if(a!=null)key(a.id){
+        var value by rememberSaveable{mutableStateOf(a.reading?.toString().orEmpty())}
+        val parsed=value.toLongOrNull()
+        val valid=parsed!=null&&parsed>=0&&(a.reading==null||parsed>=a.reading)
+        AlertDialog(onDismissRequest={readingId=null},title={Text("Новое показание")},text={OutlinedTextField(value,{value=it},label={Text(a.counterUnit)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=value.isNotBlank()&&!valid,supportingText={if(!valid&&value.isNotBlank())Text("Введи число не меньше предыдущего")})},confirmButton={Button(enabled=valid,onClick={action{if(dao.addReading(a.id,a.revision,parsed!!))readingId=null else error="Вещь уже изменена. Попробуй снова."}}){Text("Сохранить")}},dismissButton={TextButton(onClick={readingId=null}){Text("Отмена")}})
+    }
+    error?.let{message->AlertDialog(onDismissRequest={error=null},title={Text("Не удалось выполнить действие")},text={Text(message)},confirmButton={TextButton(onClick={error=null}){Text("Понятно")}})}
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun AssetEditor(onClose:()->Unit,onSave:(Asset)->Unit){
+    var title by rememberSaveable{mutableStateOf("")}
+    var model by rememberSaveable{mutableStateOf("")}
+    var unit by rememberSaveable{mutableStateOf("")}
+    var reading by rememberSaveable{mutableStateOf("")}
+    var bought by rememberSaveable{mutableStateOf<String?>(null)}
+    var warranty by rememberSaveable{mutableStateOf<String?>(null)}
+    var picker by rememberSaveable{mutableIntStateOf(0)}
+    val parsed=reading.toLongOrNull()
+    val valid=title.isNotBlank()&&(unit.isBlank()&&reading.isBlank()||unit.isNotBlank()&&parsed!=null&&parsed>=0)&&(bought==null||warranty==null||warranty!!>=bought!!)
+    AlertDialog(onDismissRequest=onClose,title={Text("Новая вещь")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        OutlinedTextField(title,{title=it},label={Text("Название")},singleLine=true)
+        OutlinedTextField(model,{model=it},label={Text("Модель (необязательно)")},singleLine=true)
+        OutlinedButton(onClick={picker=1}){Text("Куплена: "+(bought?:"не указано"))}
+        OutlinedButton(onClick={picker=2}){Text("Гарантия до: "+(warranty?:"не указано"))}
+        OutlinedTextField(unit,{unit=it;if(it.isBlank())reading=""},label={Text("Счётчик, например км")},singleLine=true)
+        if(unit.isNotBlank())OutlinedTextField(reading,{reading=it},label={Text("Текущее показание")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=parsed==null||parsed<0)
+    }},confirmButton={Button(enabled=valid,onClick={onSave(Asset(title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed))}){Text("Сохранить")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}})
+    if(picker!=0){
+        val state=rememberDatePickerState()
+        DatePickerDialog(onDismissRequest={picker=0},confirmButton={TextButton(enabled=state.selectedDateMillis!=null,onClick={val d=java.time.Instant.ofEpochMilli(state.selectedDateMillis!!).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();if(picker==1)bought=d else warranty=d;picker=0}){Text("Выбрать")}},dismissButton={TextButton(onClick={if(picker==1)bought=null else warranty=null;picker=0}){Text("Очистить")}}){DatePicker(state)}
+    }
+}
