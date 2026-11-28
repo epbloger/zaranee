@@ -12,14 +12,14 @@ import ru.epbloger.zaranee.backup.BackupSnapshot
 
 @Entity(tableName="tasks")
 @Serializable
-data class Task(@PrimaryKey val id:String=UUID.randomUUID().toString(), val title:String, val mode:String, val anchor:String, val interval:Int, val unit:String, val due:String?, val category:String="Без категории", val minutes:Int=10, val revision:Long=0, val deleted:Boolean=false, val closed:Boolean=false, val weekdays:String="", val assetId:String?=null, val counterStep:Long?=null, val counterBase:Long?=null,val paused:Boolean=false,val reminderMinute:Int?=null,val reminderLeadDays:Int=0,val priority:Int=1,val strictDeadline:Boolean=false,val flexDays:Int=0,val originalDue:String?=null,val notes:String="",val checklist:String="",val checkedMask:Long=0,val occurrence:Long=0,val reminderExtraDays:String?=null) {
+data class Task(@PrimaryKey val id:String=UUID.randomUUID().toString(), val title:String, val mode:String, val anchor:String, val interval:Int, val unit:String, val due:String?, val category:String="Без категории", val minutes:Int=10, val revision:Long=0, val deleted:Boolean=false, val closed:Boolean=false, val weekdays:String="", val assetId:String?=null, val counterStep:Long?=null, val counterBase:Long?=null,val paused:Boolean=false,val reminderMinute:Int?=null,val reminderLeadDays:Int=0,val priority:Int=1,val strictDeadline:Boolean=false,val flexDays:Int=0,val originalDue:String?=null,val notes:String="",val checklist:String="",val checkedMask:Long=0,val occurrence:Long=0,val reminderExtraDays:String?=null,val followUpTitle:String?=null,val followUpDays:Int?=null) {
     fun steps()=checklist.lines().map{it.trim()}.filter{it.isNotEmpty()}
     fun checklistComplete()=checkedMask==((1L shl steps().size)-1)
     fun rule()=Rule(Mode.valueOf(mode),LocalDate.parse(anchor),interval,UnitOfTime.valueOf(unit),weekdays.split(",").mapNotNull{it.toIntOrNull()}.toSet())
 }
 @Entity(tableName="completions", indices=[Index("taskId")])
 @Serializable
-data class Completion(@PrimaryKey val id:String=UUID.randomUUID().toString(), val taskId:String, val title:String, val completed:String, val scheduled:String?, val nextDue:String?, val previousClosed:Boolean, val revision:Long, val minutes:Int, val category:String, val assetId:String?=null, val counterReading:Long?=null,val previousCounterBase:Long?=null,val skipped:Boolean=false,val costMinor:Long?=null,val actualMinutes:Int?=null,val note:String="",val previousOriginalDue:String?=null,val checklist:String="",val previousCheckedMask:Long=0)
+data class Completion(@PrimaryKey val id:String=UUID.randomUUID().toString(), val taskId:String, val title:String, val completed:String, val scheduled:String?, val nextDue:String?, val previousClosed:Boolean, val revision:Long, val minutes:Int, val category:String, val assetId:String?=null, val counterReading:Long?=null,val previousCounterBase:Long?=null,val skipped:Boolean=false,val costMinor:Long?=null,val actualMinutes:Int?=null,val note:String="",val previousOriginalDue:String?=null,val checklist:String="",val previousCheckedMask:Long=0,val createdFollowUpId:String?=null)
 @Entity(tableName="assets")
 @Serializable
 data class Asset(@PrimaryKey val id:String=UUID.randomUUID().toString(),val title:String,val model:String="",val purchaseDate:String?=null,val warrantyUntil:String?=null,val counterUnit:String="",val reading:Long?=null,val archived:Boolean=false,val revision:Long=0,val serial:String="",val purchaseCostMinor:Long?=null,val notes:String="")
@@ -147,15 +147,32 @@ abstract class TaskDao {
     @Insert protected abstract suspend fun importAssets(rows:List<Asset>)
     @Insert protected abstract suspend fun importCompletions(rows:List<Completion>)
     @Insert protected abstract suspend fun importReadings(rows:List<Reading>)
-    @Transaction open suspend fun snapshot():BackupSnapshot=BackupSnapshot(allTasks(),allCompletions(),allAssets(),allReadings(),allAttachments(),allChunks())
+    @Query("SELECT * FROM personal_templates ORDER BY title,id") abstract fun observePersonalTemplates():Flow<List<PersonalTemplate>>
+    @Query("SELECT * FROM personal_templates ORDER BY id") protected abstract suspend fun allPersonalTemplates():List<PersonalTemplate>
+    @Query("SELECT COUNT(*) FROM personal_templates") protected abstract suspend fun personalTemplateCount():Int
+    @Insert protected abstract suspend fun insertPersonalTemplate(row:PersonalTemplate)
+    @Insert protected abstract suspend fun importPersonalTemplates(rows:List<PersonalTemplate>)
+    @Query("DELETE FROM personal_templates") protected abstract suspend fun clearPersonalTemplates()
+    @Query("DELETE FROM personal_templates WHERE id=:id") protected abstract suspend fun deletePersonalTemplateRow(id:String):Int
+    @Transaction open suspend fun savePersonalTemplate(id:String,expectedRevision:Long):Boolean{
+        val source=get(id)?:return false
+        if(source.deleted||source.revision!=expectedRevision)return false
+        val row=PersonalTemplate.fromTask(source)
+        if(allPersonalTemplates().any{it.title==row.title&&it.taskJson==row.taskJson})return true
+        if(personalTemplateCount()>=200)return false
+        insertPersonalTemplate(row)
+        return true
+    }
+    @Transaction open suspend fun deletePersonalTemplate(id:String):Boolean=deletePersonalTemplateRow(id)==1
+    @Transaction open suspend fun snapshot():BackupSnapshot=BackupSnapshot(allTasks(),allCompletions(),allAssets(),allReadings(),allAttachments(),allChunks(),allPersonalTemplates())
     @Transaction open suspend fun replaceAll(replacement:BackupSnapshot,safetyFile:File){
         BackupCodec.validate(replacement)
         val previous=snapshot().normalized()
         if(previous==replacement.normalized())return
         // An empty database must not overwrite the last recoverable nonempty snapshot.
         if(previous!=BackupSnapshot()||!BackupCodec.safetyExists(safetyFile))BackupCodec.writeSafety(safetyFile,previous)
-        clearChunks();clearAttachments();clearCompletions();clearReadings();clearTasks();clearAssets()
-        importAssets(replacement.assets);importTasks(replacement.tasks);importReadings(replacement.readings);importCompletions(replacement.completions);importAttachments(replacement.attachments);importChunks(replacement.attachmentChunks)
+        clearChunks();clearAttachments();clearCompletions();clearReadings();clearTasks();clearAssets();clearPersonalTemplates()
+        importAssets(replacement.assets);importTasks(replacement.tasks);importReadings(replacement.readings);importCompletions(replacement.completions);importAttachments(replacement.attachments);importChunks(replacement.attachmentChunks);importPersonalTemplates(replacement.personalTemplates)
         require(snapshot().normalized()==replacement.normalized()){"Backup restore verification failed"}
     }
     @Query("SELECT * FROM tasks WHERE deleted=0 AND closed=0 AND paused=0 AND reminderMinute IS NOT NULL AND due IS NOT NULL") abstract suspend fun individualReminderTasks():List<Task>
@@ -178,6 +195,7 @@ abstract class TaskDao {
         require(task.weekdays.isEmpty()||task.weekdays.split(",").all{it.toIntOrNull() in 1..7})
         TaskStateBounds.validate(task.rule(),task.due,task.closed,task.counterStep,task.originalDue)
         ReminderStages.validate(task.reminderMinute,task.reminderLeadDays,task.reminderExtraDays)
+        FollowUpPolicy.validate(task.followUpTitle,task.followUpDays)
         require(task.priority in 0..2&&task.flexDays in 0..30&&(!task.strictDeadline||task.flexDays==0)&&task.notes.length<=2000)
         require(task.steps().size<=20&&task.steps().all{it.length<=120}&&task.checklist.length<=2500&&task.checkedMask in 0..((1L shl task.steps().size)-1))
         task.originalDue?.let{LocalDate.parse(it);require(task.due!=null)}
@@ -187,6 +205,7 @@ abstract class TaskDao {
     @Insert protected abstract suspend fun insertCompletion(completion:Completion)
     @Update protected abstract suspend fun update(task:Task)
     @Delete protected abstract suspend fun deleteCompletion(completion:Completion)
+    @Delete protected abstract suspend fun deleteGeneratedTask(task:Task)
     @Query("SELECT MAX(completed) FROM completions WHERE taskId=:id AND skipped=0") protected abstract suspend fun latestCompletion(id:String):String?
     @Transaction open suspend fun complete(id:String, expectedRevision:Long, today:LocalDate, costMinor:Long?=null, actualMinutes:Int?=null,note:String="",allowIncomplete:Boolean=false):String? {
         val t=get(id) ?: return null
@@ -201,7 +220,13 @@ abstract class TaskDao {
         val next=Schedule.next(t.rule(),(t.originalDue?:t.due)?.let(LocalDate::parse),today)?.let(DataBounds::date)?.toString()
         val reading=if(t.counterStep!=null) requireNotNull(t.assetId?.let{getAsset(it)?.reading}) else null
         if(reading!=null)DataBounds.counter(reading,requireNotNull(t.counterStep))
-        val c=Completion(taskId=t.id,title=t.title,completed=today.toString(),scheduled=t.due,nextDue=next,previousClosed=t.closed,revision=DataBounds.revision(t.revision),minutes=t.minutes,category=t.category,assetId=t.assetId,counterReading=reading,previousCounterBase=t.counterBase,costMinor=costMinor,actualMinutes=actualMinutes,note=note.trim(),previousOriginalDue=t.originalDue,checklist=t.checklist,previousCheckedMask=t.checkedMask)
+        val completionId=UUID.randomUUID().toString()
+        val follow=t.followUpTitle?.let{title->
+            val date=FollowUpPolicy.due(today,requireNotNull(t.followUpDays)).toString()
+            Task(id=FollowUpPolicy.taskId(completionId),title=title,mode=Mode.ONCE.name,anchor=date,interval=1,unit=UnitOfTime.DAY.name,due=date,category=t.category,assetId=t.assetId,reminderMinute=t.reminderMinute)
+        }
+        if(follow!=null){validateLink(follow);insertTask(follow)}
+        val c=Completion(id=completionId,taskId=t.id,title=t.title,completed=today.toString(),scheduled=t.due,nextDue=next,previousClosed=t.closed,revision=DataBounds.revision(t.revision),minutes=t.minutes,category=t.category,assetId=t.assetId,counterReading=reading,previousCounterBase=t.counterBase,costMinor=costMinor,actualMinutes=actualMinutes,note=note.trim(),previousOriginalDue=t.originalDue,checklist=t.checklist,previousCheckedMask=t.checkedMask,createdFollowUpId=follow?.id)
         insertCompletion(c)
         update(t.copy(due=next,closed=t.mode==Mode.ONCE.name&&t.counterStep==null,revision=c.revision,counterBase=reading,originalDue=null,checkedMask=0,occurrence=DataBounds.revision(t.occurrence)))
         return c.id
@@ -210,10 +235,17 @@ abstract class TaskDao {
         val c=getCompletion(id) ?: return false
         val t=get(c.taskId) ?: return false
         if(!t.canUndoCompletion(c))return false
+        val follow=c.createdFollowUpId?.let{id->
+            if(id!=FollowUpPolicy.taskId(c.id))return false
+            val row=get(id)?:return false
+            if(row.revision!=0L||row.deleted||row.closed||row.paused)return false
+            row
+        }
         val restored=t.copy(due=c.scheduled,closed=c.previousClosed,revision=DataBounds.revision(t.revision),counterBase=c.previousCounterBase,originalDue=c.previousOriginalDue,checkedMask=c.previousCheckedMask,occurrence=DataBounds.revision(t.occurrence))
         validateLink(restored)
         update(restored)
         deleteCompletion(c)
+        follow?.let{deleteGeneratedTask(it)}
         return true
     }
     @Transaction open suspend fun insertMany(tasks:List<Task>){require(tasks.size<=200&&tasks.map{it.id}.distinct().size==tasks.size);for(t in tasks){require(t.title.isNotBlank()&&t.title.length<=200&&t.minutes in 1..1440);t.rule();validateLink(t);insertTask(t)}}
@@ -318,5 +350,5 @@ abstract class TaskDao {
         return true
     }
 }
-@Database(entities=[Task::class,Completion::class,Asset::class,Reading::class,Attachment::class,AttachmentChunk::class],version=2,exportSchema=true)
+@Database(entities=[Task::class,Completion::class,Asset::class,Reading::class,Attachment::class,AttachmentChunk::class,PersonalTemplate::class],version=3,exportSchema=true)
 abstract class ZaraneeDb:RoomDatabase(){abstract fun tasks():TaskDao}

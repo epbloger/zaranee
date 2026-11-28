@@ -9,3 +9,13 @@ val MIGRATION_1_2=object:Migration(1,2){
         db.execSQL("ALTER TABLE tasks ADD COLUMN reminderExtraDays TEXT")
     }
 }
+
+/** Add independent reusable templates and completion-linked follow-up tasks. */
+val MIGRATION_2_3=object:Migration(2,3){
+    override fun migrate(db:SupportSQLiteDatabase){
+        db.execSQL("ALTER TABLE tasks ADD COLUMN followUpTitle TEXT")
+        db.execSQL("ALTER TABLE tasks ADD COLUMN followUpDays INTEGER")
+        db.execSQL("ALTER TABLE completions ADD COLUMN createdFollowUpId TEXT")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `personal_templates` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `taskJson` TEXT NOT NULL, PRIMARY KEY(`id`))")
+    }
+}

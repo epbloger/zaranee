@@ -46,7 +46,7 @@ class ReminderMigrationTest{
                 db.execSQL("INSERT INTO completions (id,taskId,title,completed,scheduled,nextDue,previousClosed,revision,minutes,category,assetId,skipped,note,checklist,previousCheckedMask) VALUES ('old-completion','existing-task','Фильтр','2024-02-01','2024-02-01','2024-03-02',0,1,10,'Дом','existing-asset',0,'','',0)")
                 db.version=1
             }
-            val db=Room.databaseBuilder(context,ZaraneeDb::class.java,name).addMigrations(MIGRATION_1_2).build()
+            val db=Room.databaseBuilder(context,ZaraneeDb::class.java,name).addMigrations(MIGRATION_1_2,MIGRATION_2_3).build()
             try{
                 val dao=db.tasks()
                 assertEquals(old,dao.get(old.id))

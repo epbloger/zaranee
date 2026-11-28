@@ -58,6 +58,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         val trash by remember(dao){dao.trash()}.collectAsStateWithLifecycle(initialValue=emptyList())
         val history by remember(dao){dao.history()}.collectAsStateWithLifecycle(initialValue=emptyList())
         val assets by remember(dao){dao.assets()}.collectAsStateWithLifecycle(initialValue=emptyList())
+        val personalTemplates by remember(dao){dao.observePersonalTemplates()}.collectAsStateWithLifecycle(initialValue=emptyList())
         var newAssetId by rememberSaveable{mutableStateOf<String?>(null)}
         var templateId by rememberSaveable{mutableStateOf<String?>(null)}
         var addingTemplates by remember{mutableStateOf(false)}
@@ -109,7 +110,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         var moveId by rememberSaveable{mutableStateOf<String?>(null)}
         var today by remember{mutableStateOf(LocalDate.now())}
         val backupReminder=rememberBackupReminder(context)
-        val hasBackupData=tasks.isNotEmpty()||trash.isNotEmpty()||assets.isNotEmpty()||history.isNotEmpty()
+        val hasBackupData=tasks.isNotEmpty()||trash.isNotEmpty()||assets.isNotEmpty()||history.isNotEmpty()||personalTemplates.isNotEmpty()
         LaunchedEffect(today,hasBackupData,backupReminder.firstSeen,backupBusy){if(hasBackupData&&!backupBusy)BackupReminderStore.observeData(context,today)}
         LaunchedEffect(Unit){while(true){today=LocalDate.now();kotlinx.coroutines.delay(60_000)}}
         val assetsById=remember(assets){assets.associateBy{it.id}}
@@ -135,7 +136,7 @@ private fun status(t:Task,today:LocalDate):String = when {
             runAction{
                 val id=Reminders.withDataLock{if(Reminders.epoch(context)==epoch)dao.complete(t.id,t.revision,today,allowIncomplete=allowIncomplete)else null}
                 if(id==null)snack.showSnackbar("Дело уже изменилось. Попробуй ещё раз.")
-                else if(snack.showSnackbar("Выполнено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed&&!undoCompletion(id,epoch))snack.showSnackbar("Дело уже изменено. Отмена недоступна.")
+                else if(snack.showSnackbar(if(t.followUpTitle!=null)"Выполнено. Следующее дело добавлено." else "Выполнено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed&&!undoCompletion(id,epoch))snack.showSnackbar("Дело уже изменено. Отмена недоступна.")
             }
         }
         if(guide>=0){Tutorial(guide,::changeGuide)}else{
@@ -145,7 +146,9 @@ private fun status(t:Task,today:LocalDate):String = when {
                 when(tab){
                     9->{item{SettingsPanel(onBackup={tab=6},onLock={tab=8},onReminders={reminderDialog=true},onTutorial={changeGuide(0)})}}
                     8->{item{ru.epbloger.zaranee.security.LockSettingsPanel(onLockChanged)}}
-                    7->{item{TemplatePanel(templates,onPick={templateId=it.id;editId=null;newAssetId=null;editEpoch=Reminders.epoch(context);editor=true},onBulk={selected->if(!addingTemplates){addingTemplates=true;runAction{try{dao.insertMany(selected.map{it.toTask(today)});tab=0;snack.showSnackbar("Дела добавлены")}finally{addingTemplates=false}}}})}}
+                    7->{item{TemplatePanel(templates,onPick={templateId=it.id;editId=null;newAssetId=null;editEpoch=Reminders.epoch(context);editor=true},onBulk={selected->if(!addingTemplates){addingTemplates=true;val epoch=Reminders.epoch(context);runAction{try{Reminders.withDataLock{require(Reminders.epoch(context)==epoch);dao.insertMany(selected.map{it.toTask(today)})};tab=0;snack.showSnackbar("Дела добавлены")}finally{addingTemplates=false}}}},personalContent={
+                        PersonalTemplatePanel(personalTemplates,enabled=!backupBusy,onUse={row->templateId="my:"+row.id;editId=null;newAssetId=null;editEpoch=Reminders.epoch(context);editor=true},onDelete={row->val epoch=Reminders.epoch(context);runAction{val removed=Reminders.withDataLock{Reminders.epoch(context)==epoch&&dao.deletePersonalTemplate(row.id)};snack.showSnackbar(if(removed)"Шаблон удалён. Дела не изменены." else "Шаблон уже изменился.")}})
+                    })}}
                     6->{item{ru.epbloger.zaranee.backup.BackupPanel(dao,backupSession)}}
                     1->{item{CalendarPanel(tasks,assets,today,dao){id->editId=id;newAssetId=null;templateId=null;editEpoch=Reminders.epoch(context);editor=true}}}
                     2->{item{AssetsPanel(assets,tasks,dao,today,onNewTask={id->newAssetId=id;editId=null;templateId=null;editEpoch=Reminders.epoch(context);editor=true},onTask={id->editId=id;newAssetId=null;templateId=null;editEpoch=Reminders.epoch(context);editor=true})}}
@@ -175,7 +178,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                             Text(if(tasks.isEmpty())"Добавь первое дело — например, замену фильтра." else "Здесь пока нет дел.")
                             if(query.isNotBlank()||categoryFilter!=null||filter!="Все")TextButton(onClick={query="";categoryFilter=null;filter="Все"}){Text("Сбросить фильтры")}
                         }
-                        items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},lastCompleted=lastByTask[t.id],pinned=t.id in pinnedTasks,onPin={TaskPinStore.toggle(context,t.id)},onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveEpoch=Reminders.epoch(context);moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editEpoch=Reminders.epoch(context);editor=true},onCopy={if(!copying){copyId=t.id;copyRevision=t.revision;copyEpoch=Reminders.epoch(context)}},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
+                        items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},lastCompleted=lastByTask[t.id],pinned=t.id in pinnedTasks,onPin={TaskPinStore.toggle(context,t.id)},onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveEpoch=Reminders.epoch(context);moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editEpoch=Reminders.epoch(context);editor=true},onCopy={if(!copying){copyId=t.id;copyRevision=t.revision;copyEpoch=Reminders.epoch(context)}},onSaveTemplate={val epoch=Reminders.epoch(context);runAction{val saved=Reminders.withDataLock{Reminders.epoch(context)==epoch&&dao.savePersonalTemplate(t.id,t.revision)};snack.showSnackbar(if(saved)"Сохранено в «Мои шаблоны»" else "Шаблон не сохранён: дело изменилось или достигнут лимит 200.")}},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
                     }
                     4->{item{Text("История",style=MaterialTheme.typography.headlineMedium);if(historyId!=null)TextButton(onClick={historyId=null}){Text("Показать всю историю")}};val shown=history.filter{historyId==null||it.taskId==historyId};item{HistoryExport(dao,historyId,shown.isNotEmpty())};if(shown.isEmpty())item{Text("Здесь появятся выполненные дела.")};items(shown,key={it.id}){c->
                         HistoryCard(c,c.assetId?.let{assetsById[it]},onUndo=if(tasksById[c.taskId]?.canUndoCompletion(c)==true){{undoHistoryEpoch=Reminders.epoch(context);undoHistoryId=c.id}}else null)
@@ -211,7 +214,7 @@ private fun status(t:Task,today:LocalDate):String = when {
             }
         })
         val editing=tasks.firstOrNull{it.id==editId}
-        val template=remember(templateId){templates.firstOrNull{it.id==templateId}?.toTask(today)}
+        val template=remember(templateId,personalTemplates,today){if(templateId?.startsWith("my:")==true)personalTemplates.firstOrNull{it.id==templateId?.removePrefix("my:")}?.toDraft(today) else templates.firstOrNull{it.id==templateId}?.toTask(today)}
         if(editor && (editId==null || editing!=null))key(editId){TaskEditor(initial=editing?:template,creating=editing==null,assets=assets,categories=searchIndex.categories,defaultAssetId=newAssetId,saving=savingTask,prefill=incomingDraft,onClose={editor=false;incomingDraft=null},onSave={t->if(!savingTask){savingTask=true;runAction{try{val saved=Reminders.withDataLock{
                     if(Reminders.epoch(context)!=editEpoch)false
                     else if(editing==null){dao.insert(t);true}else dao.edit(t,t.revision)
@@ -345,7 +348,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         }
     }
 }
-@Composable private fun TaskCard(t:Task,today:LocalDate,asset:Asset?=null,lastCompleted:String?=null,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onPause:(()->Unit)?=null,onSkip:(()->Unit)?=null,onDetails:(()->Unit)?=null,onHistory:(()->Unit)?=null,onToggleStep:((Int)->Unit)?=null,onCopy:(()->Unit)?=null,pinned:Boolean=false,onPin:(()->Unit)?=null){
+@Composable private fun TaskCard(t:Task,today:LocalDate,asset:Asset?=null,lastCompleted:String?=null,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onPause:(()->Unit)?=null,onSkip:(()->Unit)?=null,onDetails:(()->Unit)?=null,onHistory:(()->Unit)?=null,onToggleStep:((Int)->Unit)?=null,onCopy:(()->Unit)?=null,onSaveTemplate:(()->Unit)?=null,pinned:Boolean=false,onPin:(()->Unit)?=null){
     val dark=MaterialTheme.colorScheme.surface.luminance()<0.5f;val overdue=t.due?.let{it<today.toString()}==true&&!t.closed&&!t.paused
     val indicator=if(t.closed||t.paused)null else TaskProgress.nearest(TaskProgress.date(lastCompleted?.let(LocalDate::parse),t.due?.let(LocalDate::parse),today),TaskProgress.counter(t.counterBase,t.counterStep,asset?.reading))
     Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -366,6 +369,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         if(t.strictDeadline)Text("Строгий срок",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelMedium)
         if(t.priority==2)Text("Высокий приоритет",style=MaterialTheme.typography.labelMedium)
         if(t.notes.isNotBlank())Text(t.notes,maxLines=2,style=MaterialTheme.typography.bodySmall)
+        if(!t.closed&&t.followUpTitle!=null)Text("После выполнения: "+t.followUpTitle,style=MaterialTheme.typography.bodySmall,maxLines=2)
         if(t.steps().isNotEmpty()&&!t.closed&&!t.paused&&onToggleStep!=null){
             var showSteps by rememberSaveable{mutableStateOf(false)}
             TextButton(onClick={showSteps=!showSteps}){Text("Чек-лист · "+java.lang.Long.bitCount(t.checkedMask)+" из "+t.steps().size)}
@@ -385,6 +389,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                     DropdownMenuItem(text={Text("Редактировать")},leadingIcon={Icon(Icons.Default.Edit,null)},onClick={actions=false;onEdit()})
                     if(onPin!=null)DropdownMenuItem(text={Text(if(pinned)"Открепить" else "Закрепить")},leadingIcon={Icon(Icons.Default.PushPin,null)},onClick={actions=false;onPin()})
                     if(onCopy!=null)DropdownMenuItem(text={Text("Создать копию")},leadingIcon={Icon(Icons.Default.ContentCopy,null)},onClick={actions=false;onCopy()})
+                    if(onSaveTemplate!=null)DropdownMenuItem(text={Text("Сохранить как шаблон")},onClick={actions=false;onSaveTemplate()})
                     if(!t.closed&&!t.paused&&onPause!=null)DropdownMenuItem(text={Text("Приостановить")},leadingIcon={Icon(Icons.Default.Pause,null)},onClick={actions=false;onPause()})
                     if(onSkip!=null)DropdownMenuItem(text={Text("Пропустить")},leadingIcon={Icon(Icons.Default.SkipNext,null)},onClick={actions=false;onSkip()})
                     DropdownMenuItem(text={Text("Удалить",color=MaterialTheme.colorScheme.error)},leadingIcon={Icon(Icons.Default.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)},onClick={actions=false;onDelete()})
@@ -423,9 +428,13 @@ private fun status(t:Task,today:LocalDate):String = when {
     var flexible by rememberSaveable{mutableStateOf((initial?.flexDays?:0).toString())}
     var notes by rememberSaveable{mutableStateOf(initial?.notes?:prefill?.let(SharedTaskInput::notes).orEmpty())}
     var checklist by rememberSaveable{mutableStateOf(initial?.checklist.orEmpty())}
+    var followTitle by rememberSaveable{mutableStateOf(initial?.followUpTitle.orEmpty())}
+    var followDays by rememberSaveable{mutableStateOf((initial?.followUpDays?:0).toString())}
+    var showFollow by rememberSaveable{mutableStateOf(initial?.followUpTitle!=null)}
+    val followValid=if(followTitle.isBlank())true else followTitle.trim().length<=200&&followDays.toIntOrNull() in 0..365
     val steps=checklist.lines().map{it.trim()}.filter{it.isNotEmpty()}
     val flex=flexible.toIntOrNull()
-    val extrasValid=(strict||flex!=null&&flex in 0..30)&&notes.length<=2000&&checklist.length<=2500&&steps.size<=20&&steps.all{it.length<=120}
+    val extrasValid=(strict||flex!=null&&flex in 0..30)&&notes.length<=2000&&checklist.length<=2500&&steps.size<=20&&steps.all{it.length<=120}&&followValid
     val extraLeads=reminderExtras.split(",").mapNotNull{it.toIntOrNull()}.filter{it!=lead}.distinct()
     val extraEncoded=lead?.takeIf{it in 0..365}?.let{ReminderStages.encode(it,extraLeads)}
     val reminderValid=!reminderOn||mode==Mode.UNSCHEDULED.name||(reminderMinute!=null&&lead!=null&&lead in 0..365)
@@ -447,7 +456,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         if(!scheduleValid)null else ruleCandidate?.let{r->if(initial?.rule()==r)initial?.due else Schedule.first(r)?.toString()}
     }
     val valid=title.isNotBlank()&&title.length<=200&&category.length<=100&&scheduleValid&&m!=null&&m in 1..1440&&counterValid&&reminderValid&&extrasValid
-    val draft=draftFingerprint(title,count,mode,unit,date,category,minutes,days,assetId,counterStep,reminderOn,reminderTime,reminderLead,reminderExtras,strict,priority,flexible,notes,checklist)
+    val draft=draftFingerprint(title,count,mode,unit,date,category,minutes,days,assetId,counterStep,reminderOn,reminderTime,reminderLead,reminderExtras,strict,priority,flexible,notes,checklist,followTitle,followDays)
     val initialDraft=rememberSaveable{draft}
     var discard by rememberSaveable{mutableStateOf(false)}
     val dismiss={if(!saving){if(draft!=initialDraft)discard=true else onClose()}}
@@ -502,9 +511,15 @@ private fun status(t:Task,today:LocalDate):String = when {
             }
         }}
         item{TaskCategoryPicker(category,categories){category=it}}
-        item{TextButton(onClick={advanced=!advanced},modifier=Modifier.testTag("task-advanced")){Text(if(!counterValid||!extrasValid)"Исправь дополнительные настройки" else if(advanced)"Скрыть детали" else "Добавить детали")};if(!advanced&&counterValid&&extrasValid)Text("Важность, длительность, вещь, чек-лист и заметки",style=MaterialTheme.typography.bodySmall)}
-        if(advanced||!counterValid||!extrasValid){item{Text("Важность");FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Низкая","Обычная","Высокая").forEachIndexed{i,label->FilterChip(selected=priority==i,onClick={priority=i},label={Text(label)})}};Row(verticalAlignment=Alignment.CenterVertically){Text("Строгий срок",Modifier.weight(1f));Switch(checked=strict,onCheckedChange={strict=it})};if(!strict)OutlinedTextField(flexible,{flexible=it.take(12)},label={Text("Допустимый перенос, дней")},supportingText={Text("0 — не переносить автоматически. До 30 дней.")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=flex==null||flex !in 0..30)};item{OutlinedTextField(notes,{notes=it.take(2001)},label={Text("Заметки")},minLines=2,maxLines=4,isError=notes.length>2000)};item{OutlinedTextField(checklist,{checklist=it.take(2501)},label={Text("Чек-лист")},minLines=2,maxLines=5,supportingText={Text("Каждый пункт с новой строки. До 20 пунктов.")},isError=steps.size>20||steps.any{it.length>120}||checklist.length>2500)};if(assets.isNotEmpty())item{Text("Связать с вещью");AssetSelector(assets,assetId){id->if(id!=assetId){assetId=id;counterStep=""}};if(asset?.reading!=null){OutlinedTextField(counterStep,{counterStep=it.take(24)},label={Text("Повторять через, "+asset.counterUnit)},supportingText={Text("Необязательно. Оставь пустым для расписания по дате.")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=!counterValid,singleLine=true)}};item{OutlinedTextField(minutes,{minutes=it.take(12)},label={Text("Примерно минут")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=m==null||m !in 1..1440)}}
-    }},confirmButton={Button(modifier=Modifier.testTag("task-save"),enabled=valid&&!saving,onClick={if(valid){val r=requireNotNull(ruleCandidate);val same=initial?.rule()==r;val due=if(same)initial?.due else Schedule.first(r)?.toString();val base=initial?.copy(id=draftId,revision=draftRevision)?:Task(id=draftId,title=title,mode=mode,anchor=date,interval=r.interval,unit=unit,due=due);onSave(base.copy(title=title.trim(),mode=mode,anchor=date,interval=r.interval,unit=unit,due=due,category=category.trim().ifBlank{"Без категории"},minutes=m!!,weekdays=days,closed=if(same)base.closed else false,assetId=assetId,counterStep=counter,counterBase=if(counter!=null)baseline else null,reminderMinute=if(reminderOn&&mode!=Mode.UNSCHEDULED.name)reminderMinute else null,reminderLeadDays=if(reminderOn&&mode!=Mode.UNSCHEDULED.name)lead!! else 0,reminderExtraDays=if(reminderOn&&mode!=Mode.UNSCHEDULED.name)extraEncoded else null,priority=priority,strictDeadline=strict,flexDays=if(strict)0 else flex!!,originalDue=if(same)base.originalDue else null,notes=notes.trim(),checklist=steps.joinToString("\n"),checkedMask=if(same&&base.steps()==steps)base.checkedMask else 0))}}){Text("Сохранить")}},dismissButton={TextButton(enabled=!saving,onClick=dismiss){Text("Отмена")}})
+        item{TextButton(onClick={advanced=!advanced},modifier=Modifier.testTag("task-advanced")){Text(if(!counterValid||!extrasValid)"Исправь дополнительные настройки" else if(advanced)"Скрыть детали" else "Добавить детали")};if(!advanced&&counterValid&&extrasValid)Text("Важность, длительность, вещь, чек-лист, заметки и следующее дело",style=MaterialTheme.typography.bodySmall)}
+        if(advanced||!counterValid||!extrasValid){item{
+            TextButton(onClick={showFollow=!showFollow},modifier=Modifier.testTag("task-follow-up")){Text(if(showFollow)"Скрыть следующее дело" else "Следующее дело")}
+            if(showFollow||!followValid){
+                OutlinedTextField(followTitle,{followTitle=it.take(201)},label={Text("Что сделать после выполнения?")},modifier=Modifier.fillMaxWidth().testTag("follow-up-title"),singleLine=true,isError=followTitle.trim().length>200,supportingText={Text("Необязательно. После выполнения создастся новое разовое дело.")})
+                if(followTitle.isNotBlank())OutlinedTextField(followDays,{followDays=it.take(4)},label={Text("Через сколько дней")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=followDays.toIntOrNull() !in 0..365,supportingText={Text("0 — в тот же день")})
+            }
+        };item{Text("Важность");FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Низкая","Обычная","Высокая").forEachIndexed{i,label->FilterChip(selected=priority==i,onClick={priority=i},label={Text(label)})}};Row(verticalAlignment=Alignment.CenterVertically){Text("Строгий срок",Modifier.weight(1f));Switch(checked=strict,onCheckedChange={strict=it})};if(!strict)OutlinedTextField(flexible,{flexible=it.take(12)},label={Text("Допустимый перенос, дней")},supportingText={Text("0 — не переносить автоматически. До 30 дней.")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=flex==null||flex !in 0..30)};item{OutlinedTextField(notes,{notes=it.take(2001)},label={Text("Заметки")},minLines=2,maxLines=4,isError=notes.length>2000)};item{OutlinedTextField(checklist,{checklist=it.take(2501)},label={Text("Чек-лист")},minLines=2,maxLines=5,supportingText={Text("Каждый пункт с новой строки. До 20 пунктов.")},isError=steps.size>20||steps.any{it.length>120}||checklist.length>2500)};if(assets.isNotEmpty())item{Text("Связать с вещью");AssetSelector(assets,assetId){id->if(id!=assetId){assetId=id;counterStep=""}};if(asset?.reading!=null){OutlinedTextField(counterStep,{counterStep=it.take(24)},label={Text("Повторять через, "+asset.counterUnit)},supportingText={Text("Необязательно. Оставь пустым для расписания по дате.")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=!counterValid,singleLine=true)}};item{OutlinedTextField(minutes,{minutes=it.take(12)},label={Text("Примерно минут")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=m==null||m !in 1..1440)}}
+    }},confirmButton={Button(modifier=Modifier.testTag("task-save"),enabled=valid&&!saving,onClick={if(valid){val r=requireNotNull(ruleCandidate);val same=initial?.rule()==r;val due=if(same)initial?.due else Schedule.first(r)?.toString();val base=initial?.copy(id=draftId,revision=draftRevision)?:Task(id=draftId,title=title,mode=mode,anchor=date,interval=r.interval,unit=unit,due=due);onSave(base.copy(title=title.trim(),mode=mode,anchor=date,interval=r.interval,unit=unit,due=due,category=category.trim().ifBlank{"Без категории"},minutes=m!!,weekdays=days,closed=if(same)base.closed else false,assetId=assetId,counterStep=counter,counterBase=if(counter!=null)baseline else null,reminderMinute=if(reminderOn&&mode!=Mode.UNSCHEDULED.name)reminderMinute else null,reminderLeadDays=if(reminderOn&&mode!=Mode.UNSCHEDULED.name)lead!! else 0,reminderExtraDays=if(reminderOn&&mode!=Mode.UNSCHEDULED.name)extraEncoded else null,priority=priority,strictDeadline=strict,flexDays=if(strict)0 else flex!!,originalDue=if(same)base.originalDue else null,notes=notes.trim(),checklist=steps.joinToString("\n"),checkedMask=if(same&&base.steps()==steps)base.checkedMask else 0,followUpTitle=followTitle.trim().ifBlank{null},followUpDays=if(followTitle.isBlank())null else followDays.toInt()))}}){Text("Сохранить")}},dismissButton={TextButton(enabled=!saving,onClick=dismiss){Text("Отмена")}})
     if(discard)DiscardDraftDialog(onKeep={discard=false},onDiscard={discard=false;onClose()})
     if(picker){
         val state=rememberDatePickerState(initialSelectedDateMillis=parsed?.atStartOfDay(java.time.ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),yearRange=1900..9999)

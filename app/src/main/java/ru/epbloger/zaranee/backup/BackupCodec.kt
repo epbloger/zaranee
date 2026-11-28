@@ -19,10 +19,11 @@ import ru.epbloger.zaranee.domain.Mode
 import ru.epbloger.zaranee.domain.TaskStateBounds
 import ru.epbloger.zaranee.domain.ReminderStages
 import ru.epbloger.zaranee.domain.RecoveryFile
+import ru.epbloger.zaranee.domain.FollowUpPolicy
 
 @Serializable
-data class BackupSnapshot(@Required val tasks:List<Task> = emptyList(),@Required val completions:List<Completion> = emptyList(),@Required val assets:List<Asset> = emptyList(),@Required val readings:List<Reading> = emptyList(),@Required val attachments:List<Attachment> = emptyList(),@Required val attachmentChunks:List<AttachmentChunk> = emptyList()){
-    fun normalized()=copy(tasks=tasks.sortedBy{it.id},completions=completions.sortedBy{it.id},assets=assets.sortedBy{it.id},readings=readings.sortedBy{it.id},attachments=attachments.sortedBy{it.id},attachmentChunks=attachmentChunks.sortedWith(compareBy<AttachmentChunk>{it.attachmentId}.thenBy{it.part}))
+data class BackupSnapshot(@Required val tasks:List<Task> = emptyList(),@Required val completions:List<Completion> = emptyList(),@Required val assets:List<Asset> = emptyList(),@Required val readings:List<Reading> = emptyList(),@Required val attachments:List<Attachment> = emptyList(),@Required val attachmentChunks:List<AttachmentChunk> = emptyList(),val personalTemplates:List<PersonalTemplate> = emptyList()){
+    fun normalized()=copy(tasks=tasks.sortedBy{it.id},completions=completions.sortedBy{it.id},assets=assets.sortedBy{it.id},readings=readings.sortedBy{it.id},attachments=attachments.sortedBy{it.id},attachmentChunks=attachmentChunks.sortedWith(compareBy<AttachmentChunk>{it.attachmentId}.thenBy{it.part}),personalTemplates=personalTemplates.sortedBy{it.id})
 }
 @Serializable private data class Envelope(val version:Int,val sha256:String,val payload:String)
 @OptIn(ExperimentalSerializationApi::class)
@@ -65,6 +66,9 @@ object BackupCodec {
         val assetMap=s.assets.associateBy{it.id}
         val taskMap=s.tasks.associateBy{it.id}
         ids(s.attachments.map{it.id})
+        require(s.personalTemplates.size<=200)
+        ids(s.personalTemplates.map{it.id})
+        s.personalTemplates.forEach{it.validatedSeed()}
         require(s.attachments.sumOf{it.size.toLong()}<=ru.epbloger.zaranee.domain.AttachmentData.MAX_TOTAL)
         val fileMap=s.attachments.associateBy{it.id}
         require(s.attachmentChunks.all{it.attachmentId in fileMap})
@@ -82,6 +86,7 @@ object BackupCodec {
             require(t.weekdays.isEmpty()||t.weekdays.split(",").all{it.toIntOrNull() in 1..7})
             TaskStateBounds.validate(t.rule(),t.due,t.closed,t.counterStep,t.originalDue)
             ReminderStages.validate(t.reminderMinute,t.reminderLeadDays,t.reminderExtraDays)
+            FollowUpPolicy.validate(t.followUpTitle,t.followUpDays)
             require(t.priority in 0..2&&t.flexDays in 0..30&&(!t.strictDeadline||t.flexDays==0)&&t.notes.length<=2000)
             require(t.steps().size<=20&&t.steps().all{it.length<=120}&&t.checklist.length<=2500&&t.checkedMask in 0..((1L shl t.steps().size)-1))
             date(t.originalDue);require(t.originalDue==null||t.due!=null)
@@ -107,7 +112,8 @@ object BackupCodec {
             date(c.previousOriginalDue)
             val steps=c.checklist.lines().map{it.trim()}.filter{it.isNotEmpty()}
             require(steps.size<=20&&steps.all{it.length<=120}&&c.checklist.length<=2500&&c.previousCheckedMask in 0..((1L shl steps.size)-1))
-            require(!c.skipped||(c.costMinor==null&&c.actualMinutes==null&&c.note.isEmpty()))
+            require(!c.skipped||(c.costMinor==null&&c.actualMinutes==null&&c.note.isEmpty()&&c.createdFollowUpId==null))
+            c.createdFollowUpId?.let{id->require(id==FollowUpPolicy.taskId(c.id)&&id!=c.taskId&&taskMap.containsKey(id))}
             if(c.revision==task.revision&&!task.deleted){
                 require(task.due==c.nextDue&&task.checklist==c.checklist&&task.assetId==c.assetId)
                 TaskStateBounds.validate(task.rule(),c.scheduled,c.previousClosed,task.counterStep,c.previousOriginalDue)

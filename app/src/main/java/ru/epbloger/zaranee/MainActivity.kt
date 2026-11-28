@@ -17,6 +17,7 @@ import androidx.room.Room
 import ru.epbloger.zaranee.notifications.Reminders
 import ru.epbloger.zaranee.data.ZaraneeDb
 import ru.epbloger.zaranee.data.MIGRATION_1_2
+import ru.epbloger.zaranee.data.MIGRATION_2_3
 import ru.epbloger.zaranee.ui.ZaraneeApp
 import ru.epbloger.zaranee.ui.ZaraneeTheme
 import ru.epbloger.zaranee.ui.LocalDocumentGateway
@@ -80,6 +81,6 @@ class MainActivity : FragmentActivity() {
 object DatabaseHolder {
     @Volatile private var db: ZaraneeDb? = null
     fun get(app:Application):ZaraneeDb = db ?: synchronized(this) {
-        db ?: Room.databaseBuilder(app,ZaraneeDb::class.java,"zaranee.db").addMigrations(MIGRATION_1_2).build().also { db=it }
+        db ?: Room.databaseBuilder(app,ZaraneeDb::class.java,"zaranee.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3).build().also { db=it }
     }
 }

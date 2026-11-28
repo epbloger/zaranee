@@ -23,7 +23,7 @@ internal object TemplateCatalog{
     fun load(context:Context):List<TaskTemplate> = context.assets.open("templates.json").bufferedReader(Charsets.UTF_8).use{Json.decodeFromString<List<TaskTemplate>>(it.readText())}
 }
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun TemplatePanel(templates:List<TaskTemplate>,onPick:(TaskTemplate)->Unit,onBulk:(List<TaskTemplate>)->Unit){
+@Composable internal fun TemplatePanel(templates:List<TaskTemplate>,onPick:(TaskTemplate)->Unit,onBulk:(List<TaskTemplate>)->Unit,personalContent:@Composable ()->Unit={}){
     var query by rememberSaveable{mutableStateOf("")}
     var category by rememberSaveable{mutableStateOf("Все")}
     var limit by rememberSaveable{mutableIntStateOf(24)}
@@ -35,6 +35,7 @@ internal object TemplateCatalog{
     val filtered=templates.filter{(category=="Все"||it.category==category)&&it.title.lowercase().replace('ё','е').contains(query.lowercase().replace('ё','е'))}
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Шаблоны",style=MaterialTheme.typography.headlineMedium)
+        personalContent()
         Text("${templates.size} готовых идей. Сроки можно изменить перед сохранением.")
         if(seasonal.isNotEmpty()){
             TextButton(onClick={seasonalOpen=!seasonalOpen},modifier=Modifier.fillMaxWidth()){Text(if(seasonalOpen)"Скрыть идеи на сезон" else "Идеи на сезон")}
