@@ -1,1 +1,1 @@
-Integration candidate 26: all five competitive improvements with regression coverage.
+Integration candidate 27: cover all valid and invalid monthly weekday rule combinations in existing exhaustive tests.

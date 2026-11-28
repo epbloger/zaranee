@@ -8,7 +8,12 @@ class QuickScheduleTest {
     @Test fun shortcutsMatchOnlyExpectedRules() {
         val day=LocalDate.of(2024,2,29)
         for(mode in Mode.entries) for(unit in UnitOfTime.entries) for(n in 1..3650) {
-            val r=Rule(mode,day,n,unit,if(mode==Mode.WEEKDAYS)setOf(1) else emptySet())
+            val anchor=if(mode==Mode.MONTH_NTH_WEEKDAY)day.minusDays(1) else day
+            if(Schedule.isMonthlyWeekday(mode)&&unit!=UnitOfTime.MONTH){
+                assertTrue(runCatching{Rule(mode,anchor,n,unit)}.isFailure)
+                continue
+            }
+            val r=Rule(mode,anchor,n,unit,if(mode==Mode.WEEKDAYS)setOf(1) else emptySet())
             val expected=when {
                 mode==Mode.ONCE -> QuickSchedule.ONCE
                 mode==Mode.UNSCHEDULED -> QuickSchedule.ANYTIME
