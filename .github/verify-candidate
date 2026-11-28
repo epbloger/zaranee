@@ -1,1 +1,1 @@
-Candidate 29: reserve primary-action and snackbar layout space instead of overlaying task list; preserve all Android regression assertions.
+Candidate 30: application-wide review fixes, epoch guards for asset and template changes, visible draft errors, scrollable protection and backup dialogs, linked deadline labels, regression coverage.

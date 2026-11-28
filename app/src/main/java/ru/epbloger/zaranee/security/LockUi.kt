@@ -6,6 +6,8 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -32,7 +34,7 @@ private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(Biomet
     val scope=rememberCoroutineScope()
     LaunchedEffect(Unit){while(true){seconds=LockStore.remaining(context);delay(1000)}}
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
             Icon(Icons.Default.Lock,null,Modifier.size(48.dp),tint=MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(20.dp));Text("ЗАРАНЕЕ.",style=MaterialTheme.typography.headlineLarge)
             Text("Введи PIN-код, чтобы открыть приложение")
@@ -82,7 +84,7 @@ private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(Biomet
     }
     if(dialog){
         val valid=(!enabled||LockStore.valid(old))&&(disabling||LockStore.valid(pin)&&pin==repeat)
-        AlertDialog(onDismissRequest={if(!busy){dialog=false;old="";pin="";repeat=""}},title={Text(if(disabling)"Отключить защиту?" else "Настроить PIN-код")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        AlertDialog(onDismissRequest={if(!busy){dialog=false;old="";pin="";repeat=""}},title={Text(if(disabling)"Отключить защиту?" else "Настроить PIN-код")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             if(enabled)PinField(old,{old=it;error=""},"Текущий PIN")
             if(!disabling){
                 PinField(pin,{pin=it;error=""},"Новый PIN (6 цифр)")

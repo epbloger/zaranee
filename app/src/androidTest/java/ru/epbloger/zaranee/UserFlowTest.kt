@@ -358,4 +358,24 @@ class UserFlowTest{
         assertEquals(setOf(first,late),runBlocking{db.tasks().snapshot().tasks.toSet()})
     }
 
+    @Test fun staleTaskEditShowsErrorInEditorAndKeepsNewerData(){
+        compose.onNodeWithText("Пропустить").performClick()
+        val today=java.time.LocalDate.now().toString()
+        val task=ru.epbloger.zaranee.data.Task(id="stale-editor",title="Исходное дело",mode="ONCE",anchor=today,interval=1,unit="DAY",due=today)
+        runBlocking{db.tasks().insert(task)}
+        compose.onNodeWithTag("main-list").performScrollToNode(hasContentDescription("Другие действия"))
+        compose.onNodeWithContentDescription("Другие действия").performClick()
+        compose.onNodeWithText("Редактировать",substring=false).performClick()
+        compose.onNodeWithTag("task-title").performTextReplacement("Устаревший черновик")
+        compose.onNodeWithTag("task-next").performClick()
+        assertTrue(runBlocking{db.tasks().edit(task.copy(title="Более свежие данные"),task.revision)})
+        compose.onNodeWithTag("task-save").performClick()
+        compose.waitUntil(5000){compose.onAllNodesWithTag("task-save-error").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("task-save-error").assertIsDisplayed().assertTextContains("Данные изменились",substring=true)
+        compose.onNodeWithTag("task-back").performClick()
+        compose.onNodeWithTag("task-title").assertTextContains("Устаревший черновик")
+        assertEquals("Более свежие данные",runBlocking{db.tasks().get(task.id)?.title})
+        assertEquals(1L,runBlocking{db.tasks().get(task.id)?.revision})
+    }
+
 }

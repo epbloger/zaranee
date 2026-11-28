@@ -71,16 +71,16 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun StatisticsPanel(history:List<Completion>,assets:List<Asset>,today:LocalDate,tasks:List<Task> = emptyList()){
     var period by rememberSaveable{mutableStateOf("Месяц")}
-    var category by rememberSaveable{mutableStateOf("Все категории")}
+    var category by rememberSaveable{mutableStateOf<String?>(null)}
     var assetId by rememberSaveable{mutableStateOf<String?>(null)}
     var categoriesExpanded by remember{mutableStateOf(false)}
     var assetsExpanded by remember{mutableStateOf(false)}
     val from=when(period){"Неделя"->today.minusDays((today.dayOfWeek.value-1).toLong());"Месяц"->today.withDayOfMonth(1);"Год"->today.withDayOfYear(1);else->null}
-    val filtered=history.filter{(from==null||it.completed>=from.toString())&&it.completed<=today.toString()&&(category=="Все категории"||it.category==category)&&(assetId==null||it.assetId==assetId)}
+    val filtered=history.filter{(from==null||it.completed>=from.toString())&&it.completed<=today.toString()&&(category==null||it.category==category)&&(assetId==null||it.assetId==assetId)}
     val done=filtered.filterNot{it.skipped}
     val scheduled=done.filter{it.scheduled!=null}
     val timing=remember(scheduled){DeadlineStats.calculate(scheduled.map{DeadlineStats.Sample(LocalDate.parse(requireNotNull(it.scheduled)),LocalDate.parse(it.completed))})}
-    val overdue=tasks.count{!it.closed&&!it.paused&&!it.deleted&&it.due!=null&&it.due<today.toString()&&(category=="Все категории"||it.category==category)&&(assetId==null||it.assetId==assetId)}
+    val overdue=tasks.count{!it.closed&&!it.paused&&!it.deleted&&it.due!=null&&it.due<today.toString()&&(category==null||it.category==category)&&(assetId==null||it.assetId==assetId)}
     var showTiming by rememberSaveable{mutableStateOf(false)}
     val costs=done.filter{it.costMinor!=null}
     val total=costs.sumOf{it.costMinor!!}
@@ -89,7 +89,7 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Статистика",style=MaterialTheme.typography.headlineMedium)
         FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Неделя","Месяц","Год","Всё").forEach{p->FilterChip(selected=period==p,onClick={period=p},label={Text(p)})}}
-        Box{OutlinedButton(onClick={categoriesExpanded=true},modifier=Modifier.fillMaxWidth()){Text(category)};DropdownMenu(expanded=categoriesExpanded,onDismissRequest={categoriesExpanded=false}){(listOf("Все категории")+history.map{it.category}.distinct().sorted()).forEach{c->DropdownMenuItem(text={Text(c)},onClick={category=c;categoriesExpanded=false})}}}
+        Box{OutlinedButton(onClick={categoriesExpanded=true},modifier=Modifier.fillMaxWidth()){Text(category?:"Все категории")};DropdownMenu(expanded=categoriesExpanded,onDismissRequest={categoriesExpanded=false}){DropdownMenuItem(text={Text("Все категории")},onClick={category=null;categoriesExpanded=false});(history.map{it.category}+tasks.map{it.category}).distinct().sorted().forEach{c->DropdownMenuItem(text={Text(if(c=="Все категории")"Категория: "+c else c)},onClick={category=c;categoriesExpanded=false})}}}
         if(assets.isNotEmpty())Box{OutlinedButton(onClick={assetsExpanded=true},modifier=Modifier.fillMaxWidth()){Text(assets.firstOrNull{it.id==assetId}?.title?:"Все вещи")};DropdownMenu(expanded=assetsExpanded,onDismissRequest={assetsExpanded=false}){DropdownMenuItem(text={Text("Все вещи")},onClick={assetId=null;assetsExpanded=false});assets.forEach{a->DropdownMenuItem(text={Text(a.title)},onClick={assetId=a.id;assetsExpanded=false})}}}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("Выполнено",done.size.toString(),Modifier.weight(1f));Metric("Вовремя",if(scheduled.isEmpty())"—" else "${scheduled.count{it.completed<=it.scheduled!!}*100/scheduled.size}%",Modifier.weight(1f))}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("Расходы",if(costs.isEmpty())"—" else Money.rubles(total),Modifier.weight(1f));Metric("Пропущено",filtered.count{it.skipped}.toString(),Modifier.weight(1f))}

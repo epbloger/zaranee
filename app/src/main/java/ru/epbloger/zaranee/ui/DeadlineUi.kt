@@ -51,6 +51,7 @@ import java.util.Locale
             Text(text,style=MaterialTheme.typography.titleMedium,modifier=Modifier.testTag("deadline-"+task.id))
             if(due!=null&&!task.closed)Text("Срок: "+due.format(DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))),style=MaterialTheme.typography.bodySmall)
             if(active&&reached&&delta!=null&&delta<=0L)Text("Достигнут порог счётчика",style=MaterialTheme.typography.bodySmall)
+            if(active&&reached&&delta!=null&&delta>0L)Text("До календарного срока: "+TaskTiming.days(delta),style=MaterialTheme.typography.bodySmall)
         }
     }
 }

@@ -120,6 +120,8 @@ private fun status(t:Task,today:LocalDate):String = when {
         var skipRevision by rememberSaveable{mutableLongStateOf(-1L)}
         var checklistRevision by rememberSaveable{mutableLongStateOf(-1L)}
         var savingTask by remember{mutableStateOf(false)}
+        var taskSaveError by rememberSaveable{mutableStateOf<String?>(null)}
+        LaunchedEffect(editor){if(!editor)taskSaveError=null}
         var editEpoch by rememberSaveable{mutableLongStateOf(-1L)}
         var moveId by rememberSaveable{mutableStateOf<String?>(null)}
         var today by remember{mutableStateOf(LocalDate.now())}
@@ -190,7 +192,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                     9->{item{SettingsPanel(onBackup={tab=6},onLock={tab=8},onReminders={reminderDialog=true},onTutorial={changeGuide(0)})}}
                     8->{item{ru.epbloger.zaranee.security.LockSettingsPanel(onLockChanged)}}
                     7->{item{TemplatePanel(templates,onPick={templateId=it.id;editId=null;newAssetId=null;editEpoch=Reminders.epoch(context);editor=true},onBulk={selected->if(!addingTemplates){addingTemplates=true;val epoch=Reminders.epoch(context);runAction{try{Reminders.withDataLock{require(Reminders.epoch(context)==epoch);dao.insertMany(selected.map{it.toTask(today)})};tab=0;snack.showSnackbar("Дела добавлены")}finally{addingTemplates=false}}}},personalContent={
-                        PersonalTemplatePanel(personalTemplates,enabled=!backupBusy,onUse={row->templateId="my:"+row.id;editId=null;newAssetId=null;editEpoch=Reminders.epoch(context);editor=true},onDelete={row->val epoch=Reminders.epoch(context);runAction{val removed=Reminders.withDataLock{Reminders.epoch(context)==epoch&&dao.deletePersonalTemplate(row.id)};snack.showSnackbar(if(removed)"Шаблон удалён. Дела не изменены." else "Шаблон уже изменился.")}})
+                        PersonalTemplatePanel(personalTemplates,enabled=!backupBusy,onUse={row->templateId="my:"+row.id;editId=null;newAssetId=null;editEpoch=Reminders.epoch(context);editor=true},onDelete={row,epoch->runAction{val removed=Reminders.withDataLock{Reminders.epoch(context)==epoch&&dao.deletePersonalTemplate(row.id)};snack.showSnackbar(if(removed)"Шаблон удалён. Дела не изменены." else "Шаблон уже изменился.")}})
                     })}}
                     6->{item{ru.epbloger.zaranee.backup.BackupPanel(dao,backupSession)}}
                     1->{item{CalendarPanel(tasks,assets,today,dao){id->editId=id;newAssetId=null;templateId=null;editEpoch=Reminders.epoch(context);editor=true}}}
@@ -282,10 +284,10 @@ private fun status(t:Task,today:LocalDate):String = when {
         })
         val editing=tasks.firstOrNull{it.id==editId}
         val template=remember(templateId,personalTemplates,today){if(templateId?.startsWith("my:")==true)personalTemplates.firstOrNull{it.id==templateId?.removePrefix("my:")}?.toDraft(today) else templates.firstOrNull{it.id==templateId}?.toTask(today)}
-        if(editor && (editId==null || editing!=null) && (templateId==null || template!=null))key(editId,templateId){TaskEditor(initial=editing?:template,creating=editing==null,assets=assets,categories=searchIndex.categories,defaultAssetId=newAssetId,saving=savingTask,prefill=incomingDraft,onClose={editor=false;incomingDraft=null},onSave={t->if(!savingTask){savingTask=true;runAction{try{val saved=Reminders.withDataLock{
+        if(editor && (editId==null || editing!=null) && (templateId==null || template!=null))key(editId,templateId){TaskEditor(initial=editing?:template,creating=editing==null,assets=assets,categories=searchIndex.categories,defaultAssetId=newAssetId,saving=savingTask,prefill=incomingDraft,saveError=taskSaveError,onClose={editor=false;incomingDraft=null;taskSaveError=null},onSave={t->if(!savingTask){savingTask=true;taskSaveError=null;scope.launch{try{val saved=Reminders.withDataLock{
                     if(Reminders.epoch(context)!=editEpoch)false
                     else if(editing==null){dao.insert(t);true}else dao.edit(t,t.revision)
-                };if(!saved){snack.showSnackbar("Данные изменились. Открой дело заново.");return@runAction};editor=false;incomingDraft=null;onDataChanged();snack.showSnackbar("Дело сохранено")}finally{savingTask=false}}}})}
+                };if(!saved){taskSaveError="Данные изменились. Закрой редактор и открой дело заново.";return@launch};editor=false;incomingDraft=null;scope.launch{onDataChanged();snack.showSnackbar("Дело сохранено")}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){taskSaveError="Не удалось сохранить дело. Проверь настройки и попробуй ещё раз."}finally{savingTask=false}}}})}
         val deleting=tasks.firstOrNull{it.id==deleteId}
         if(deleting!=null)AlertDialog(onDismissRequest={deleteId=null},title={Text("Переместить в корзину?")},text={Text("«${deleting.title}». История сохранится, дело можно восстановить.")},confirmButton={Button(onClick={val epoch=deleteEpoch;val revision=deleteRevision;deleteId=null;runAction{val ok=Reminders.withDataLock{Reminders.epoch(context)==epoch&&dao.setDeleted(deleting.id,revision,true)};if(!ok)snack.showSnackbar("Дело уже изменилось. Попробуй ещё раз.")}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить")}},dismissButton={TextButton(onClick={deleteId=null}){Text("Отмена")}})
         val moving=tasks.firstOrNull{it.id==moveId}
@@ -473,7 +475,7 @@ private fun status(t:Task,today:LocalDate):String = when {
     }}
 }
 @OptIn(ExperimentalLayoutApi::class,ExperimentalMaterial3Api::class)
-@Composable private fun TaskEditor(initial:Task?,creating:Boolean=initial==null,assets:List<Asset> = emptyList(),categories:List<String> = emptyList(),defaultAssetId:String?=null,saving:Boolean=false,prefill:String?=null,onClose:()->Unit,onSave:(Task)->Unit){
+@Composable private fun TaskEditor(initial:Task?,creating:Boolean=initial==null,assets:List<Asset> = emptyList(),categories:List<String> = emptyList(),defaultAssetId:String?=null,saving:Boolean=false,prefill:String?=null,saveError:String?=null,onClose:()->Unit,onSave:(Task)->Unit){
     val draftId=rememberSaveable{if(creating)java.util.UUID.randomUUID().toString() else requireNotNull(initial).id}
     val draftRevision=rememberSaveable{if(creating)0L else requireNotNull(initial).revision}
     var suggestedDue by rememberSaveable{mutableStateOf<String?>(null)}
@@ -532,7 +534,7 @@ private fun status(t:Task,today:LocalDate):String = when {
     val nextDuePreview=remember(initial,ruleCandidate,scheduleValid,effectiveSuggestedDue){
         if(!scheduleValid)null else ruleCandidate?.let{r->if(initial?.rule()==r)initial?.due else effectiveSuggestedDue?:Schedule.first(r)?.toString()}
     }
-    val valid=title.isNotBlank()&&title.length<=200&&category.length<=100&&scheduleValid&&m!=null&&m in 1..1440&&counterValid&&reminderValid&&extrasValid
+    val valid=title.isNotBlank()&&title.length<=200&&category.length<=100&&(assetId==null||asset!=null)&&scheduleValid&&m!=null&&m in 1..1440&&counterValid&&reminderValid&&extrasValid
     val draft=draftFingerprint(title,count,mode,unit,date,category,minutes,days,assetId,counterStep,reminderOn,reminderTime,reminderLead,reminderExtras,strict,priority,flexible,notes,checklist,followTitle,followDays,suggestedDue)
     val initialDraft=rememberSaveable{draft}
     var discard by rememberSaveable{mutableStateOf(false)}
@@ -604,6 +606,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         }
         if(page==2){
         item{Text("Настрой только то, что нужно. Остальное необязательно.",style=MaterialTheme.typography.bodyMedium)}
+        if(assetId!=null&&asset==null)item{Text("Связанная вещь больше недоступна.",color=MaterialTheme.colorScheme.error);OutlinedButton(onClick={assetId=null;counterStep=""},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Убрать связь с вещью")}}
         if(mode!=Mode.UNSCHEDULED.name)item{Row(verticalAlignment=Alignment.CenterVertically){Text("Личное напоминание",Modifier.weight(1f));Switch(checked=reminderOn,onCheckedChange={reminderOn=it})};if(reminderOn){OutlinedTextField(reminderTime,{reminderTime=it.take(12)},label={Text("Время, ЧЧ:ММ")},singleLine=true,isError=reminderMinute==null,supportingText={if(reminderMinute==null)Text("Например, 09:30")});OutlinedTextField(reminderLead,{reminderLead=it.take(12)},label={Text("За сколько дней до срока")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=lead==null||lead !in 0..365,supportingText={Text("0 — в день выполнения")})
             TextButton(onClick={showExtraReminders=!showExtraReminders},modifier=Modifier.testTag("extra-reminders")){Text(if(showExtraReminders)"Скрыть дополнительные" else "Дополнительные напоминания"+if(extraLeads.isNotEmpty())" ("+extraLeads.size+")" else "")}
             if(showExtraReminders){
@@ -630,8 +633,9 @@ private fun status(t:Task,today:LocalDate):String = when {
         }
                 }}
                 HorizontalDivider()
+                if(saveError!=null)Text(saveError,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("task-save-error"))
                 if(page==1)OutlinedButton(enabled=scheduleValid&&!saving,onClick={goTo(2)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("task-details"),shape=MaterialTheme.shapes.medium){Text("Напоминания и детали");Spacer(Modifier.width(6.dp));Icon(Icons.Default.ChevronRight,null)}
-                if(page==1&&!valid&&basicValid&&scheduleValid)Text("Проверь дополнительные настройки.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+                if(page==1&&!valid&&basicValid&&scheduleValid)Text("Проверь напоминания и детали.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     OutlinedButton(enabled=!saving,onClick={if(page==0)dismiss()else goTo(page-1)},modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("task-back"),shape=MaterialTheme.shapes.medium){Text(if(page==0)"Отмена" else "Назад")}
                     if(page==0)Button(enabled=basicValid&&!saving,onClick={goTo(1)},modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("task-next"),shape=MaterialTheme.shapes.medium){Text("Далее")}
