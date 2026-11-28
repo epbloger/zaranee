@@ -16,7 +16,7 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class LargeDatasetTest {
-    @Test fun tenThousandTasksAndHundredThousandCompletions()=runBlocking {
+    @Test fun tenThousandTasksAndHundredThousandCompletions():Unit=runBlocking {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val name="load-"+UUID.randomUUID()+".db"
         val db=Room.databaseBuilder(context,ZaraneeDb::class.java,name).build()
