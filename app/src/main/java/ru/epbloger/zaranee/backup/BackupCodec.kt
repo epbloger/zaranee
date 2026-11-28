@@ -18,6 +18,7 @@ import ru.epbloger.zaranee.domain.FileIntegrity
 import ru.epbloger.zaranee.domain.Mode
 import ru.epbloger.zaranee.domain.TaskStateBounds
 import ru.epbloger.zaranee.domain.ReminderStages
+import ru.epbloger.zaranee.domain.RecoveryFile
 
 @Serializable
 data class BackupSnapshot(@Required val tasks:List<Task> = emptyList(),@Required val completions:List<Completion> = emptyList(),@Required val assets:List<Asset> = emptyList(),@Required val readings:List<Reading> = emptyList(),@Required val attachments:List<Attachment> = emptyList(),@Required val attachmentChunks:List<AttachmentChunk> = emptyList()){
@@ -47,11 +48,13 @@ object BackupCodec {
     fun read(input:InputStream):ByteArray=FileIntegrity.readBounded(input,MAX_BYTES)
     fun writeSafety(file:File,snapshot:BackupSnapshot){
         val bytes=encode(snapshot)
-        val atomic=AtomicFile(file)
-        val stream=atomic.startWrite()
-        try{stream.write(bytes);atomic.finishWrite(stream)}catch(e:Exception){atomic.failWrite(stream);throw e}
-        require(atomic.openRead().use{FileIntegrity.matches(it,bytes)}){"Recovery copy verification failed"}
+        try{
+            // Normalize any legacy AtomicFile recovery before the verified atomic replacement.
+            if(safetyExists(file))AtomicFile(file).openRead().use{}
+            RecoveryFile.replace(file,bytes)
+        }finally{bytes.fill(0)}
     }
+    fun safetyExists(file:File)=file.exists()||File(file.path+".bak").exists()
     fun readSafety(file:File):BackupSnapshot=AtomicFile(file).openRead().use{decode(read(it))}
     fun validate(s:BackupSnapshot){
         require(s.tasks.size<=100000&&s.assets.size<=100000&&s.completions.size<=500000&&s.readings.size<=500000)
@@ -66,7 +69,7 @@ object BackupCodec {
         val fileMap=s.attachments.associateBy{it.id}
         require(s.attachmentChunks.all{it.attachmentId in fileMap})
         val parts=s.attachmentChunks.groupBy{it.attachmentId}
-        for(file in s.attachments){require(file.assetId in assetMap);ru.epbloger.zaranee.domain.AttachmentData.decode(file,parts[file.id].orEmpty())}
+        for(file in s.attachments){require(file.assetId in assetMap);ru.epbloger.zaranee.domain.AttachmentData.validate(file,parts[file.id].orEmpty())}
         for(a in s.assets){
             title(a.title);require(a.id.length<=119);date(a.purchaseDate);date(a.warrantyUntil)
             require(a.revision>=0 && (a.reading==null||a.reading>=0) && (a.counterUnit.isBlank()==(a.reading==null)))

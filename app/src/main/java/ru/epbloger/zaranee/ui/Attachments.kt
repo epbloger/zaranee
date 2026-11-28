@@ -17,23 +17,27 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
 import ru.epbloger.zaranee.data.*
 import ru.epbloger.zaranee.domain.AttachmentData
+import ru.epbloger.zaranee.notifications.Reminders
 import java.io.File
 
 @Composable internal fun AttachmentPanel(asset:Asset,dao:TaskDao){
     val context=LocalContext.current
-    val files by dao.attachments(asset.id).collectAsState(initial=emptyList())
+    val files by remember(dao,asset.id){dao.attachments(asset.id)}.collectAsState(initial=emptyList())
+    val total by remember(dao){dao.observeAttachmentSize()}.collectAsState(initial=0L)
     val scope=rememberCoroutineScope()
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf<String?>(null)}
     var deleting by remember{mutableStateOf<Attachment?>(null)}
+    var deleteEpoch by remember{mutableLongStateOf(-1L)}
     fun action(block:suspend ()->Unit){
         if(busy)return
         busy=true
         scope.launch{
-            try{block()}catch(e:CancellationException){throw e}catch(_:Exception){error="Не удалось открыть или сохранить файл. Поддерживаются PDF, JPG, PNG и WebP до 8 МБ. Общий объём вложений — до 12 МБ, чтобы резервная копия оставалась переносимой."}finally{busy=false}
+            try{block()}catch(e:CancellationException){throw e}catch(_:Exception){error="Не удалось открыть или сохранить файл. Поддерживаются PDF, JPG, PNG и WebP до 8 МБ. Общий объём вложений — до 20 МБ, чтобы резервная копия оставалась переносимой."}finally{busy=false}
         }
     }
-    val pickerOwner="attachment:"+asset.id+":"+ru.epbloger.zaranee.notifications.Reminders.epoch(context)
+    val epoch=Reminders.epoch(context)
+    val pickerOwner="attachment:"+asset.id+":"+epoch
     val pick=rememberDocumentRequest(pickerOwner,ActivityResultContracts.OpenDocument(),onFailure={error="Не удалось открыть выбор файла."}){uri->
         if(uri!=null)action{
             val (file,parts)=withContext(Dispatchers.IO){
@@ -41,10 +45,14 @@ import java.io.File
                 val bytes=requireNotNull(context.contentResolver.openInputStream(uri)).use{AttachmentData.read(it)}
                 AttachmentData.make(asset.id,name,bytes)
             }
-            dao.addAttachment(file,parts)
+            Reminders.withDataLock{
+                require(Reminders.epoch(context)==epoch)
+                dao.addAttachment(file,parts)
+            }
         }
     }
     Text("Документы и фотографии",style=MaterialTheme.typography.titleMedium)
+    Text("Занято во всех вещах: "+String.format(java.util.Locale.forLanguageTag("ru"),"%.1f",total/1048576.0)+" из "+(AttachmentData.MAX_TOTAL/1048576)+" МБ",style=MaterialTheme.typography.bodySmall)
     if(files.isEmpty())Text("Сохрани чек, гарантию, фотографию или инструкцию.",style=MaterialTheme.typography.bodySmall)
     files.forEach{file->
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -58,11 +66,11 @@ import java.io.File
                 val uri=FileProvider.getUriForFile(context,context.packageName+".files",path)
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri,meta.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),"Открыть документ"))
             }},modifier=Modifier.weight(1f)){Icon(Icons.Default.Description,null);Spacer(Modifier.width(8.dp));Text(file.name)}
-            IconButton(enabled=!busy,onClick={deleting=file}){Icon(Icons.Default.DeleteOutline,"Удалить файл "+file.name,tint=MaterialTheme.colorScheme.error)}
+            IconButton(enabled=!busy,onClick={deleteEpoch=Reminders.epoch(context);deleting=file}){Icon(Icons.Default.DeleteOutline,"Удалить файл "+file.name,tint=MaterialTheme.colorScheme.error)}
         }
     }
-    OutlinedButton(enabled=!busy,onClick={pick(AttachmentData.types.toTypedArray())},modifier=Modifier.fillMaxWidth()){Text("Прикрепить файл")}
+    OutlinedButton(enabled=!busy&&!asset.archived&&total<AttachmentData.MAX_TOTAL,onClick={pick(AttachmentData.types.toTypedArray())},modifier=Modifier.fillMaxWidth()){Text("Прикрепить файл")}
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-    deleting?.let{file->AlertDialog(onDismissRequest={deleting=null},title={Text("Удалить файл?")},text={Text("Будет удалён только «"+file.name+"». Вещь, дела и история сохранятся.")},confirmButton={Button(onClick={deleting=null;action{dao.deleteAttachment(file.id,asset.id)}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить")}},dismissButton={TextButton(onClick={deleting=null}){Text("Отмена")}})}
+    deleting?.let{file->AlertDialog(onDismissRequest={deleting=null},title={Text("Удалить файл?")},text={Text("Будет удалён только «"+file.name+"». Вещь, дела и история сохранятся.")},confirmButton={Button(onClick={deleting=null;action{Reminders.withDataLock{require(Reminders.epoch(context)==deleteEpoch);require(dao.deleteAttachment(file.id,asset.id))}}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить")}},dismissButton={TextButton(onClick={deleting=null}){Text("Отмена")}})}
     error?.let{message->AlertDialog(onDismissRequest={error=null},title={Text("Не удалось выполнить действие")},text={Text(message)},confirmButton={TextButton(onClick={error=null}){Text("Понятно")}})}
 }

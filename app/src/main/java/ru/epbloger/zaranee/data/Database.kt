@@ -111,6 +111,7 @@ abstract class TaskDao {
     @Query("SELECT * FROM attachments WHERE id=:id") protected abstract suspend fun getAttachment(id:String):Attachment?
     @Query("SELECT * FROM attachment_chunks WHERE attachmentId=:id ORDER BY part") protected abstract suspend fun chunks(id:String):List<AttachmentChunk>
     @Query("SELECT COALESCE(SUM(size),0) FROM attachments") protected abstract suspend fun totalAttachmentSize():Long
+    @Query("SELECT COALESCE(SUM(size),0) FROM attachments") abstract fun observeAttachmentSize():Flow<Long>
     @Query("SELECT * FROM attachments ORDER BY id") protected abstract suspend fun allAttachments():List<Attachment>
     @Query("SELECT * FROM attachment_chunks ORDER BY attachmentId,part") protected abstract suspend fun allChunks():List<AttachmentChunk>
     @Insert protected abstract suspend fun importAttachments(rows:List<Attachment>)
@@ -120,9 +121,9 @@ abstract class TaskDao {
     @Query("DELETE FROM attachment_chunks") protected abstract suspend fun clearChunks()
     @Query("DELETE FROM attachments") protected abstract suspend fun clearAttachments()
     @Transaction open suspend fun addAttachment(file:Attachment,parts:List<AttachmentChunk>){
-        requireNotNull(getAsset(file.assetId))
+        require(requireNotNull(getAsset(file.assetId)).archived.not())
         require(totalAttachmentSize()+file.size<=ru.epbloger.zaranee.domain.AttachmentData.MAX_TOTAL)
-        ru.epbloger.zaranee.domain.AttachmentData.decode(file,parts)
+        ru.epbloger.zaranee.domain.AttachmentData.validate(file,parts)
         importAttachments(listOf(file));importChunks(parts)
     }
     @Transaction open suspend fun readAttachment(id:String):Pair<Attachment,ByteArray>?{
@@ -152,7 +153,7 @@ abstract class TaskDao {
         val previous=snapshot().normalized()
         if(previous==replacement.normalized())return
         // An empty database must not overwrite the last recoverable nonempty snapshot.
-        if(previous!=BackupSnapshot()||!safetyFile.exists())BackupCodec.writeSafety(safetyFile,previous)
+        if(previous!=BackupSnapshot()||!BackupCodec.safetyExists(safetyFile))BackupCodec.writeSafety(safetyFile,previous)
         clearChunks();clearAttachments();clearCompletions();clearReadings();clearTasks();clearAssets()
         importAssets(replacement.assets);importTasks(replacement.tasks);importReadings(replacement.readings);importCompletions(replacement.completions);importAttachments(replacement.attachments);importChunks(replacement.attachmentChunks)
         require(snapshot().normalized()==replacement.normalized()){"Backup restore verification failed"}

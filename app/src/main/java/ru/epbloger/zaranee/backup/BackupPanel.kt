@@ -64,7 +64,7 @@ class BackupSession:ViewModel(){
     val message=session.message
     val clear=session.clear
     val confirmText=session.confirmText
-    val safetyExists=safetyFile.exists()
+    val safetyExists=BackupCodec.safetyExists(safetyFile)
     val dataEpoch=Reminders.epoch(context)
     LaunchedEffect(dataEpoch,busy){session.resetIfStale(dataEpoch)}
     fun operation(success:String?=null,block:suspend ()->Unit){

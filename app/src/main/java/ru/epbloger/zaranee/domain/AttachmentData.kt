@@ -3,17 +3,17 @@ package ru.epbloger.zaranee.domain
 import ru.epbloger.zaranee.data.Attachment
 import ru.epbloger.zaranee.data.AttachmentChunk
 import java.io.InputStream
-import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
 
 object AttachmentData{
     const val MAX_FILE=8*1024*1024
-    const val MAX_TOTAL=12L*1024*1024
+    const val MAX_TOTAL=20L*1024*1024
     private const val CHUNK=128*1024
     val types=listOf("application/pdf","image/jpeg","image/png","image/webp")
-    private fun hash(data:ByteArray)=MessageDigest.getInstance("SHA-256").digest(data).joinToString(""){"%02x".format(it.toInt() and 255)}
+    private fun hex(data:ByteArray)=data.joinToString(""){"%02x".format(it.toInt() and 255)}
+    private fun hash(data:ByteArray)=hex(MessageDigest.getInstance("SHA-256").digest(data))
     fun read(input:InputStream):ByteArray=FileIntegrity.readBounded(input,MAX_FILE)
     private fun type(data:ByteArray):String?{
         fun starts(vararg values:Int)=data.size>=values.size&&values.indices.all{(data[it].toInt() and 255)==values[it]}
@@ -34,18 +34,29 @@ object AttachmentData{
         val parts=(0 until data.size step CHUNK).mapIndexed{index,offset->AttachmentChunk(id,index,Base64.getEncoder().encodeToString(data.copyOfRange(offset,minOf(offset+CHUNK,data.size))))}
         return file to parts
     }
-    fun decode(file:Attachment,parts:List<AttachmentChunk>):ByteArray{
+    private fun verify(file:Attachment,parts:List<AttachmentChunk>,consume:(ByteArray,Int)->Unit){
         require(file.size in 1..MAX_FILE&&file.mime in types)
         require(file.name.isNotBlank()&&file.name.length<=160&&file.name.none{it.isISOControl()||it=='/'||it=='\\'})
         require(parts.size==(file.size+CHUNK-1)/CHUNK)
-        val out=ByteArrayOutputStream(file.size)
+        val digest=MessageDigest.getInstance("SHA-256")
+        val decoder=Base64.getDecoder()
         parts.sortedBy{it.part}.forEachIndexed{i,part->
             require(part.attachmentId==file.id&&part.part==i&&part.encoded.length<=((CHUNK+2)/3)*4)
-            val bytes=Base64.getDecoder().decode(part.encoded)
+            val bytes=decoder.decode(part.encoded)
             require(bytes.size==minOf(CHUNK,file.size-i*CHUNK))
-            out.write(bytes)
+            if(i==0)require(type(bytes)==file.mime)
+            digest.update(bytes)
+            consume(bytes,i*CHUNK)
         }
-        return out.toByteArray().also{require(it.size==file.size&&type(it)==file.mime&&hash(it)==file.sha256)}
+        require(hex(digest.digest())==file.sha256)
+    }
+    /** Integrity checks do not allocate a full decoded attachment. */
+    fun validate(file:Attachment,parts:List<AttachmentChunk>)=verify(file,parts){_,_->}
+    fun decode(file:Attachment,parts:List<AttachmentChunk>):ByteArray{
+        require(file.size in 1..MAX_FILE)
+        val output=ByteArray(file.size)
+        verify(file,parts){bytes,offset->bytes.copyInto(output,offset)}
+        return output
     }
     fun extension(mime:String)=when(mime){"application/pdf"->"pdf";"image/jpeg"->"jpg";"image/png"->"png";"image/webp"->"webp";else->error("Unsupported type")}
 }
