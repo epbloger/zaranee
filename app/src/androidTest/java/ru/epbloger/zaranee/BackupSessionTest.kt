@@ -44,4 +44,33 @@ class BackupSessionTest {
         session.busy=false;session.resetIfStale(2)
         assertNull(session.pending)
     }
+
+    @Test fun verifiedBackupDateAndResetAreObservableOnAllAndroidVersions(){
+        val instrumentation=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val context=instrumentation.targetContext
+        val store=ru.epbloger.zaranee.backup.BackupReminderStore
+        val day=java.time.LocalDate.of(2024,2,29)
+        instrumentation.runOnMainSync{
+            val prefs=store.prefs(context)
+            store.reset(context)
+            var observed=store.read(prefs)
+            val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{p,_->observed=store.read(p)}
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            try{
+                store.observeData(context,day)
+                assertEquals(day,observed.firstSeen)
+                assertNull(observed.lastVerified)
+                store.postpone(context,day.plusDays(30))
+                assertEquals(day.plusDays(30),observed.postponedOn)
+                store.verified(context,day.plusDays(31))
+                assertEquals(day.plusDays(31),observed.lastVerified)
+                assertNull(observed.postponedOn)
+                store.reset(context)
+                assertEquals(ru.epbloger.zaranee.domain.BackupReminder(),observed)
+            }finally{
+                prefs.unregisterOnSharedPreferenceChangeListener(listener)
+                store.reset(context)
+            }
+        }
+    }
 }

@@ -24,7 +24,8 @@ internal object BackupReminderStore {
     }
     fun verified(context:Context,today:LocalDate){val p=prefs(context);write(p,read(p).verified(today))}
     fun postpone(context:Context,today:LocalDate){val p=prefs(context);write(p,read(p).postpone(today))}
-    fun reset(context:Context){prefs(context).edit().clear().apply()}
+    // Remove individual keys: clear() does not notify listeners on older Android versions.
+    fun reset(context:Context){write(prefs(context),BackupReminder())}
 }
 
 @Composable internal fun rememberBackupReminder(context:Context):BackupReminder{

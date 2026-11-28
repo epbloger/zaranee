@@ -144,7 +144,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                             OutlinedCard{Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                 Text("Пора сохранить резервную копию",style=MaterialTheme.typography.titleSmall)
                                 Text("Сохрани дела и историю на случай потери телефона.",style=MaterialTheme.typography.bodySmall)
-                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                     TextButton(onClick={tab=6}){Text("Создать копию")}
                                     TextButton(onClick={BackupReminderStore.postpone(context,today)}){Text("Через неделю")}
                                 }
