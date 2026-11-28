@@ -1,1 +1,1 @@
-Integration candidate 10: reinstall tested APK after Gradle cleanup; all 96 instrumentation cases passed candidate 9.
+Integration candidate 12: compact task creation presets and prior receiver/widget/launcher refinements.

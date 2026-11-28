@@ -123,4 +123,21 @@ class UserFlowTest{
         compose.waitForIdle()
         assertEquals(1,runBlocking{db.tasks().snapshot().completions.size})
     }
+
+    @Test fun quickPresetCreatesDailyTaskWithoutOpeningAdvancedSettings(){
+        compose.onNodeWithText("Пропустить").performClick()
+        clickAdd("main-add-task")
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-preset-daily"))
+        compose.onNodeWithTag("task-preset-daily").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("task-preset-daily").assertIsSelected()
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-title"))
+        compose.onNodeWithTag("task-title").performTextInput("Полить цветы")
+        compose.onNodeWithTag("task-save").assertIsEnabled().performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
+        val task=runBlocking{db.tasks().snapshot().tasks.single()}
+        assertEquals("RELATIVE",task.mode)
+        assertEquals(1,task.interval)
+        assertEquals("DAY",task.unit)
+        assertEquals(java.time.LocalDate.now().toString(),task.due)
+    }
 }
