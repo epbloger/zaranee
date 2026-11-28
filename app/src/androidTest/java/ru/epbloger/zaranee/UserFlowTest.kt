@@ -177,4 +177,22 @@ class UserFlowTest{
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.isEmpty()}}
         assertEquals(original.copy(revision=2,occurrence=2),runBlocking{db.tasks().snapshot().tasks.single()})
     }
+
+    @Test fun copyExistingTaskWithoutEditingOriginal(){
+        compose.onNodeWithText("Пропустить").performClick()
+        clickAdd("main-add-task")
+        compose.onNodeWithTag("task-title").performTextInput("Проверить пылесос")
+        compose.onNodeWithTag("task-save").performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
+        val original=runBlocking{db.tasks().snapshot().tasks.single()}
+        compose.onNodeWithTag("main-list").performScrollToNode(hasContentDescription("Другие действия"))
+        compose.onNodeWithContentDescription("Другие действия").performClick()
+        compose.onNodeWithText("Создать копию").performClick()
+        compose.onNodeWithTag("task-copy-confirm").assertIsEnabled().performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==2}}
+        val snapshot=runBlocking{db.tasks().snapshot()}
+        assertEquals(original,snapshot.tasks.first{it.id==original.id})
+        assertEquals("Проверить пылесос (копия)",snapshot.tasks.first{it.id!=original.id}.title)
+        assertTrue(snapshot.completions.isEmpty())
+    }
 }

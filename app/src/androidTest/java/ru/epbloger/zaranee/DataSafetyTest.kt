@@ -304,4 +304,24 @@ class DataSafetyTest{
         val snapshot=dao.snapshot().normalized()
         assertEquals(snapshot,BackupCodec.decode(BackupCodec.encode(snapshot)).normalized())
     }
+
+    @Test fun copyTaskKeepsSourceAndHistorySeparateAndStartsNewCounter():Unit=runBlocking{
+        val a=Asset(title="Автомобиль",counterUnit="км",reading=1000)
+        dao.insertAsset(a)
+        val t=task().copy(assetId=a.id,counterStep=100,counterBase=1000,notes="Заметка",checklist="Проверить",checkedMask=1)
+        dao.insert(t)
+        assertNotNull(dao.complete(t.id,0,LocalDate.now()))
+        assertTrue(dao.toggleStep(t.id,1,0))
+        assertTrue(dao.addReading(a.id,0,1050))
+        val original=dao.get(t.id)!!
+        val history=dao.snapshot().completions
+        assertNull(dao.duplicateTask(t.id,0,LocalDate.now()))
+        val id=requireNotNull(dao.duplicateTask(t.id,original.revision,LocalDate.now()))
+        val copy=dao.get(id)!!
+        assertNotEquals(t.id,id)
+        assertEquals(original.copy(id=id,title=original.title+" (копия)",revision=0,occurrence=0,checkedMask=0,counterBase=1050),copy)
+        assertEquals(original,dao.get(t.id))
+        assertEquals(history,dao.snapshot().completions)
+        assertEquals(2,dao.snapshot().tasks.size)
+    }
 }

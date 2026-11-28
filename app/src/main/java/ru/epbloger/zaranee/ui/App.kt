@@ -67,6 +67,10 @@ private fun status(t:Task,today:LocalDate):String = when {
         var confirmChecklistId by rememberSaveable{mutableStateOf<String?>(null)}
         var historyId by rememberSaveable{mutableStateOf<String?>(null)}
         var undoHistoryId by rememberSaveable{mutableStateOf<String?>(null)}
+        var copyId by rememberSaveable{mutableStateOf<String?>(null)}
+        var copyRevision by rememberSaveable{mutableLongStateOf(-1L)}
+        var copyEpoch by rememberSaveable{mutableLongStateOf(-1L)}
+        var copying by remember{mutableStateOf(false)}
         var undoHistoryEpoch by rememberSaveable{mutableLongStateOf(-1L)}
         var more by remember{mutableStateOf(false)}
         val contextTips=remember{contextTipKeys()}
@@ -104,7 +108,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         val listState=listStates[tab.coerceIn(0,listStates.lastIndex)]
         val scope=rememberCoroutineScope()
         val snack=remember{SnackbarHostState()}
-        BackHandler(enabled=!backupBusy&&guide<0&&tab!=0&&!editor&&deleteId==null&&moveId==null&&detailsId==null&&skipId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&undoHistoryId==null){tab=0}
+        BackHandler(enabled=!backupBusy&&guide<0&&tab!=0&&!editor&&deleteId==null&&moveId==null&&detailsId==null&&skipId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&undoHistoryId==null&&copyId==null){tab=0}
         BackHandler(enabled=backupBusy){}
         fun runAction(action:suspend ()->Unit){scope.launch{try{action()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){snack.showSnackbar("Не удалось сохранить изменения. Попробуй ещё раз.")}}}
         suspend fun undoCompletion(id:String,epoch:Long):Boolean=Reminders.withDataLock{
@@ -119,7 +123,7 @@ private fun status(t:Task,today:LocalDate):String = when {
             }
         }
         if(guide>=0){Tutorial(guide,::changeGuide)}else{
-        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(enabled=!backupBusy,onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};Box{IconButton(enabled=!backupBusy,onClick={more=true}){Icon(Icons.Default.MoreVert,"Ещё")};DropdownMenu(expanded=more&&!backupBusy,onDismissRequest={more=false}){DropdownMenuItem(text={Text("История")},onClick={more=false;historyId=null;tab=4});DropdownMenuItem(text={Text("Корзина")},onClick={more=false;tab=5});DropdownMenuItem(text={Text("Резервные копии")},onClick={more=false;tab=6});DropdownMenuItem(text={Text("Шаблоны")},onClick={more=false;tab=7});DropdownMenuItem(text={Text("Настройки")},onClick={more=false;tab=9});DropdownMenuItem(text={Text("Защита")},onClick={more=false;tab=8});DropdownMenuItem(text={Text("Обучение")},onClick={more=false;changeGuide(0)})}}})},snackbarHost={SnackbarHost(snack)},bottomBar={Column{if(showAds&&(tab==0||tab==3)&&!editor&&deleteId==null&&moveId==null&&skipId==null&&detailsId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&!more)ru.epbloger.zaranee.ads.ZaraneeAdBanner();NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,enabled=!backupBusy,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }}},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(modifier=Modifier.testTag("main-add-task").semantics{contentDescription="Добавить дело"},onClick={editId=null;newAssetId=null;templateId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
+        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(enabled=!backupBusy,onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};Box{IconButton(enabled=!backupBusy,onClick={more=true}){Icon(Icons.Default.MoreVert,"Ещё")};DropdownMenu(expanded=more&&!backupBusy,onDismissRequest={more=false}){DropdownMenuItem(text={Text("История")},onClick={more=false;historyId=null;tab=4});DropdownMenuItem(text={Text("Корзина")},onClick={more=false;tab=5});DropdownMenuItem(text={Text("Резервные копии")},onClick={more=false;tab=6});DropdownMenuItem(text={Text("Шаблоны")},onClick={more=false;tab=7});DropdownMenuItem(text={Text("Настройки")},onClick={more=false;tab=9});DropdownMenuItem(text={Text("Защита")},onClick={more=false;tab=8});DropdownMenuItem(text={Text("Обучение")},onClick={more=false;changeGuide(0)})}}})},snackbarHost={SnackbarHost(snack)},bottomBar={Column{if(showAds&&(tab==0||tab==3)&&!editor&&deleteId==null&&moveId==null&&skipId==null&&detailsId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&!more&&copyId==null)ru.epbloger.zaranee.ads.ZaraneeAdBanner();NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,enabled=!backupBusy,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }}},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(modifier=Modifier.testTag("main-add-task").semantics{contentDescription="Добавить дело"},onClick={editId=null;newAssetId=null;templateId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
             LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("main-list"),state=listState,contentPadding=PaddingValues(16.dp,12.dp,16.dp,100.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if(tab in contextTips)item{ContextHint(tab)}
                 when(tab){
@@ -137,7 +141,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                         item{OutlinedTextField(query,{query=it.take(200)},label={Text("Поиск дел")},leadingIcon={Icon(Icons.Default.Search,null)},modifier=Modifier.fillMaxWidth(),singleLine=true)}
                         item{FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Все","Сегодня","Готово","Пауза").forEach{v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(v)})}}}
                         if(visible.isEmpty())item{Text(if(tasks.isEmpty())"Добавь первое дело — например, замену фильтра." else "Здесь пока нет дел.")}
-                        items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},lastCompleted=lastByTask[t.id],onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveEpoch=Reminders.epoch(context);moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
+                        items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},lastCompleted=lastByTask[t.id],onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveEpoch=Reminders.epoch(context);moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onCopy={if(!copying){copyId=t.id;copyRevision=t.revision;copyEpoch=Reminders.epoch(context)}},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
                     }
                     4->{item{Text("История",style=MaterialTheme.typography.headlineMedium);if(historyId!=null)TextButton(onClick={historyId=null}){Text("Показать всю историю")}};val shown=history.filter{historyId==null||it.taskId==historyId};item{HistoryExport(dao,historyId,shown.isNotEmpty())};if(shown.isEmpty())item{Text("Здесь появятся выполненные дела.")};items(shown,key={it.id}){c->
                         HistoryCard(c,c.assetId?.let{assetsById[it]},onUndo=if(tasksById[c.taskId]?.canUndoCompletion(c)==true){{undoHistoryEpoch=Reminders.epoch(context);undoHistoryId=c.id}}else null)
@@ -172,6 +176,33 @@ private fun status(t:Task,today:LocalDate):String = when {
                     }
                 }
             })
+        }
+        if(copyId!=null){
+            val task=copyId?.let{tasksById[it]}
+            val canCopy=task!=null&&task.revision==copyRevision&&copyEpoch==Reminders.epoch(context)
+            val message=if(!canCopy)"Дело уже изменилось. Открой его заново."
+                else if(task?.closed==true)"Будет создано отдельное дело на сегодня. История и отметки чек-листа не копируются."
+                else if(task?.counterStep!=null)"Скопируются настройки и ближайший срок. Отсчёт счётчика начнётся с текущего показания. История и отметки чек-листа не копируются."
+                else "Скопируются настройки и ближайший срок. История и отметки чек-листа не копируются. Копия будет активна."
+            AlertDialog(onDismissRequest={if(!copying)copyId=null},title={Text("Создать копию дела?")},text={Text(message)},confirmButton={
+                if(canCopy&&task!=null)Button(enabled=!copying,modifier=Modifier.testTag("task-copy-confirm"),onClick={
+                    if(!copying){
+                        val revision=copyRevision;val epoch=copyEpoch
+                        copying=true
+                        copyId=null
+                        runAction{
+                            try{
+                                val result=Reminders.withDataLock{
+                                    if(Reminders.epoch(context)==epoch)dao.duplicateTask(task.id,revision,LocalDate.now())else null
+                                }
+                                if(result==null)snack.showSnackbar("Дело уже изменилось. Попробуй ещё раз.")
+                                else snack.showSnackbar("Копия создана.")
+                            }finally{copying=false}
+                        }
+                    }
+                }){Text("Создать копию")}
+                else TextButton(onClick={copyId=null}){Text("Понятно")}
+            },dismissButton={TextButton(enabled=!copying,onClick={copyId=null}){Text("Отмена")}})
         }
         if(undoHistoryId!=null){
             val entry=history.firstOrNull{it.id==undoHistoryId}
@@ -212,7 +243,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         }
     }
 }
-@Composable private fun TaskCard(t:Task,today:LocalDate,asset:Asset?=null,lastCompleted:String?=null,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onPause:(()->Unit)?=null,onSkip:(()->Unit)?=null,onDetails:(()->Unit)?=null,onHistory:(()->Unit)?=null,onToggleStep:((Int)->Unit)?=null){
+@Composable private fun TaskCard(t:Task,today:LocalDate,asset:Asset?=null,lastCompleted:String?=null,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onPause:(()->Unit)?=null,onSkip:(()->Unit)?=null,onDetails:(()->Unit)?=null,onHistory:(()->Unit)?=null,onToggleStep:((Int)->Unit)?=null,onCopy:(()->Unit)?=null){
     val dark=MaterialTheme.colorScheme.surface.luminance()<0.5f;val overdue=t.due?.let{it<today.toString()}==true&&!t.closed&&!t.paused
     Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text(t.title,style=MaterialTheme.typography.titleMedium);Text(status(t,today),color=if(overdue)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface);Text(if(t.category=="Без категории")"${t.minutes} мин" else "${t.category} · ${t.minutes} мин",style=MaterialTheme.typography.bodySmall)
@@ -238,6 +269,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                     if(onDetails!=null)DropdownMenuItem(text={Text("Выполнить с деталями")},leadingIcon={Icon(Icons.Default.Check,null)},onClick={actions=false;onDetails()})
                     if(onHistory!=null)DropdownMenuItem(text={Text("История дела")},leadingIcon={Icon(Icons.Default.History,null)},onClick={actions=false;onHistory()})
                     DropdownMenuItem(text={Text("Редактировать")},leadingIcon={Icon(Icons.Default.Edit,null)},onClick={actions=false;onEdit()})
+                    if(onCopy!=null)DropdownMenuItem(text={Text("Создать копию")},leadingIcon={Icon(Icons.Default.ContentCopy,null)},onClick={actions=false;onCopy()})
                     if(!t.closed&&!t.paused&&onPause!=null)DropdownMenuItem(text={Text("Приостановить")},leadingIcon={Icon(Icons.Default.Pause,null)},onClick={actions=false;onPause()})
                     if(onSkip!=null)DropdownMenuItem(text={Text("Пропустить")},leadingIcon={Icon(Icons.Default.SkipNext,null)},onClick={actions=false;onSkip()})
                     DropdownMenuItem(text={Text("Удалить",color=MaterialTheme.colorScheme.error)},leadingIcon={Icon(Icons.Default.DeleteOutline,null,tint=MaterialTheme.colorScheme.error)},onClick={actions=false;onDelete()})

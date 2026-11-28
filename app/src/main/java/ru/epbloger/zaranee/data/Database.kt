@@ -157,6 +157,15 @@ abstract class TaskDao {
     @Query("SELECT * FROM completions WHERE id=:id") abstract suspend fun getCompletion(id:String):Completion?
     @Insert protected abstract suspend fun insertTask(task:Task)
     @Transaction open suspend fun insert(task:Task){require(task.title.isNotBlank()&&task.title.length<=200&&task.minutes in 1..1440);task.rule();validateLink(task);insertTask(task)}
+    @Transaction open suspend fun duplicateTask(id:String,expectedRevision:Long,today:LocalDate):String? {
+        val source=get(id)?:return null
+        if(source.deleted||source.revision!=expectedRevision)return null
+        val reading=if(source.counterStep!=null)source.assetId?.let{getAsset(it)?.reading} else null
+        val duplicate=source.copyForNewTask(UUID.randomUUID().toString(),today,reading)
+        validateLink(duplicate)
+        insertTask(duplicate)
+        return duplicate.id
+    }
     private suspend fun validateLink(task:Task){
         require(task.revision>=0&&task.occurrence in 0..task.revision&&task.id.isNotBlank()&&task.id.length<=128&&task.category.length in 1..100)
         DataBounds.parse(task.anchor);DataBounds.optional(task.due);DataBounds.optional(task.originalDue)
