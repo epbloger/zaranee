@@ -238,7 +238,7 @@ abstract class TaskDao {
         val follow=c.createdFollowUpId?.let{id->
             if(id!=FollowUpPolicy.taskId(c.id))return false
             val row=get(id)?:return false
-            if(row.revision!=0L||row.deleted||row.closed||row.paused)return false
+            if(!row.isPristineFollowUp())return false
             row
         }
         val restored=t.copy(due=c.scheduled,closed=c.previousClosed,revision=DataBounds.revision(t.revision),counterBase=c.previousCounterBase,originalDue=c.previousOriginalDue,checkedMask=c.previousCheckedMask,occurrence=DataBounds.revision(t.occurrence))

@@ -8,7 +8,6 @@ import ru.epbloger.zaranee.backup.BackupCodec
 import ru.epbloger.zaranee.backup.BackupSnapshot
 import ru.epbloger.zaranee.domain.*
 import java.time.LocalDate
-import java.time.YearMonth
 import java.util.UUID
 
 /** A reusable task definition, not a live task or completion. */
@@ -27,24 +26,12 @@ data class PersonalTemplate(@PrimaryKey val id:String,val title:String,val taskJ
     internal fun toDraft(today:LocalDate):Task{
         val seed=validatedSeed()
         val old=seed.rule()
-        val anchor=when(old.mode){
-            Mode.MONTH_DAY->{
-                val month=YearMonth.from(today)
-                val day=old.anchor.dayOfMonth
-                val current=month.atDay(minOf(day,month.lengthOfMonth()))
-                if(current>=today)current else month.plusMonths(1).let{it.atDay(minOf(day,it.lengthOfMonth()))}
-            }
-            Mode.YEARLY->{
-                fun forYear(year:Int):LocalDate{
-                    val month=YearMonth.of(year,old.anchor.month)
-                    return month.atDay(minOf(old.anchor.dayOfMonth,month.lengthOfMonth()))
-                }
-                forYear(today.year).let{if(it>=today)it else forYear(today.year+1)}
-            }
-            else->today
-        }
-        val rule=old.copy(anchor=DataBounds.date(anchor))
-        return seed.copy(id=UUID.randomUUID().toString(),anchor=rule.anchor.toString(),due=Schedule.first(rule)?.let(DataBounds::date)?.toString())
+        // Preserve the original phase and calendar day, including a 31st or leap day.
+        // Re-anchoring to a clamped February date would permanently change the rule.
+        val fixed=old.mode in setOf(Mode.FIXED,Mode.MONTH_DAY,Mode.YEARLY,Mode.MONTH_END)
+        val rule=if(fixed)old else old.copy(anchor=DataBounds.date(today))
+        val due=if(fixed)Schedule.fixedAfter(rule,today.minusDays(1)) else Schedule.first(rule)
+        return seed.copy(id=UUID.randomUUID().toString(),anchor=rule.anchor.toString(),due=due?.let(DataBounds::date)?.toString())
     }
     companion object{
         internal fun fromTask(task:Task):PersonalTemplate{

@@ -62,4 +62,16 @@ class LinkedAndTemplateTest{
             assertEquals(snapshot.normalized(),dao.snapshot().normalized())
         }finally{db.close();safety.delete()}
     }
+    @Test fun calendarTemplatesPreserveOriginalDayAndPhase(){
+        val old=Task(title="Срок",mode=Mode.MONTH_DAY.name,anchor="2024-01-31",interval=1,unit="MONTH",due="2024-01-31")
+        val draft=PersonalTemplate.fromTask(old).toDraft(LocalDate.of(2026,2,1))
+        assertEquals("2024-01-31",draft.anchor)
+        assertEquals("2026-02-28",draft.due)
+        assertEquals(LocalDate.of(2026,3,31),Schedule.next(draft.rule(),LocalDate.parse(draft.due),LocalDate.of(2026,2,28)))
+        val annual=old.copy(mode=Mode.YEARLY.name,anchor="2024-02-29",unit="YEAR",due="2024-02-29")
+        val a=PersonalTemplate.fromTask(annual).toDraft(LocalDate.of(2027,1,1))
+        assertEquals("2027-02-28",a.due)
+        assertEquals(LocalDate.of(2028,2,29),Schedule.next(a.rule(),LocalDate.parse(a.due),LocalDate.of(2027,2,28)))
+    }
+
 }

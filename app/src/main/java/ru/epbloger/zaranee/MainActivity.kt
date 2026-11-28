@@ -43,7 +43,7 @@ class MainActivity : FragmentActivity() {
         }
     }
     private fun launchVoice(){
-        val request=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PROMPT,"Назови дело")
+        val request=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PROMPT,"Назови дело").putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ru-RU")
         try{voiceInput.launch(request)}catch(_:Exception){Toast.makeText(this,"Распознавание речи недоступно. Можно использовать микрофон клавиатуры.",Toast.LENGTH_LONG).show()}
     }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent);acceptShare(intent)}

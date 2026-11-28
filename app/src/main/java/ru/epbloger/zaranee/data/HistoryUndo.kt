@@ -4,3 +4,11 @@ package ru.epbloger.zaranee.data
 internal fun Task.canUndoCompletion(c:Completion):Boolean =
     id==c.taskId && !deleted && revision==c.revision && due==c.nextDue &&
         checklist==c.checklist && assetId==c.assetId
+
+/** A generated follow-up can only be removed before the user modifies it. */
+internal fun Task.isPristineFollowUp():Boolean =
+    revision==0L && occurrence==0L && !deleted && !closed && !paused
+
+internal fun Task.canUndoWithFollowUp(c:Completion,follow:Task?):Boolean =
+    canUndoCompletion(c) && (c.createdFollowUpId==null ||
+        (follow?.id==c.createdFollowUpId && follow?.isPristineFollowUp()==true))

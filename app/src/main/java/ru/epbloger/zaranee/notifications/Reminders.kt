@@ -159,7 +159,7 @@ object Reminders {
             if(key.substringAfter(':') !in allKeys)p.edit().remove(key).apply()
         }
         if(!permitted){schedulePersonal(c,null);return@withLock}
-        var next:Instant?=null
+        var next:Instant?=vacation?.takeIf{VacationPolicy.active(it,now.atZone(zone).toLocalDate())&&tasks.size<allTasks.size}?.plusDays(1)?.atStartOfDay(zone)?.toInstant()
         for(t in tasks){
             val due=LocalDate.parse(requireNotNull(t.due))
             val minute=requireNotNull(t.reminderMinute)
@@ -196,6 +196,7 @@ object Reminders {
         val dao=DatabaseHolder.get(c.applicationContext as Application).tasks()
         val task=dao.get(id)?:return@guardedAction
         if(task.revision!=revision||task.deleted||task.closed||task.paused||task.reminderMinute==null||hideDetails(c))return@guardedAction
+        if(!VacationPolicy.allows(vacationUntil(c),LocalDate.now(),task.strictDeadline,task.priority))return@guardedAction
         val due=task.due?.let(LocalDate::parse)?:return@guardedAction
         val p=prefs(c)
         val now=Instant.now()

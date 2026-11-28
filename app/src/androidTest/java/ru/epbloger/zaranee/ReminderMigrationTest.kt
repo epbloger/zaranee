@@ -17,13 +17,15 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class ReminderMigrationTest{
-    @Test fun upgradeActualVersionOneSchemaWithoutLosingRecords():Unit=runBlocking{
+    @Test fun upgradeActualVersionOneSchemaWithoutLosingRecords():Unit=upgrade(1)
+    @Test fun upgradeActualVersionTwoSchemaWithoutLosingRecords():Unit=upgrade(2)
+    private fun upgrade(version:Int):Unit=runBlocking{
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val context=instrumentation.targetContext
         val name="migration-"+UUID.randomUUID()+".db"
         val path=context.getDatabasePath(name)
         requireNotNull(path.parentFile).mkdirs()
-        val schema=instrumentation.context.assets.open("ru.epbloger.zaranee.data.ZaraneeDb/1.json").bufferedReader().use{JSONObject(it.readText()).getJSONObject("database")}
+        val schema=instrumentation.context.assets.open("ru.epbloger.zaranee.data.ZaraneeDb/"+version+".json").bufferedReader().use{JSONObject(it.readText()).getJSONObject("database")}
         val old=Task(id="existing-task",title="Фильтр",mode=Mode.RELATIVE.name,anchor="2024-02-01",interval=30,unit="DAY",due="2024-03-02",category="Дом",reminderMinute=510,reminderLeadDays=7,revision=1,occurrence=1,assetId="existing-asset",notes="Старые данные")
         try{
             SQLiteDatabase.openOrCreateDatabase(path,null).use{db->
@@ -44,7 +46,7 @@ class ReminderMigrationTest{
                 }
                 db.insertOrThrow("tasks",null,row)
                 db.execSQL("INSERT INTO completions (id,taskId,title,completed,scheduled,nextDue,previousClosed,revision,minutes,category,assetId,skipped,note,checklist,previousCheckedMask) VALUES ('old-completion','existing-task','Фильтр','2024-02-01','2024-02-01','2024-03-02',0,1,10,'Дом','existing-asset',0,'','',0)")
-                db.version=1
+                db.version=version
             }
             val db=Room.databaseBuilder(context,ZaraneeDb::class.java,name).addMigrations(MIGRATION_1_2,MIGRATION_2_3).build()
             try{
@@ -52,10 +54,13 @@ class ReminderMigrationTest{
                 assertEquals(old,dao.get(old.id))
                 assertEquals("Кувшин",dao.getAsset("existing-asset")?.title)
                 assertEquals("old-completion",dao.snapshot().completions.single().id)
-                val changed=old.copy(reminderExtraDays="30,0")
+                assertTrue(dao.snapshot().personalTemplates.isEmpty())
+                val changed=old.copy(reminderExtraDays="30,0",followUpTitle="Купить новый фильтр",followUpDays=3)
                 assertTrue(dao.edit(changed,1))
                 val snapshot=dao.snapshot().normalized()
                 assertEquals("30,0",snapshot.tasks.single().reminderExtraDays)
+                assertEquals("Купить новый фильтр",snapshot.tasks.single().followUpTitle)
+                assertEquals(3,snapshot.tasks.single().followUpDays)
                 assertEquals(snapshot,BackupCodec.decode(BackupCodec.encode(snapshot)).normalized())
             }finally{db.close()}
         }finally{context.deleteDatabase(name)}
