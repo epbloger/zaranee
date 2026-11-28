@@ -111,7 +111,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: zaranee-room-schema
-          path: app/schemas/ru.epbloger.zaranee.data.ZaraneeDb/1.json
+          path: app/schemas/ru.epbloger.zaranee.data.ZaraneeDb/*.json
           if-no-files-found: error
           retention-days: 30
       - name: Verified debug candidate
