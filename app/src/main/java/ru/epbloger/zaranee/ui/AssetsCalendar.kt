@@ -41,7 +41,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     val remaining=TaskProgress.counterRemaining(base,step,reading)?:return null
     return if(remaining==0L)"Пора обслужить · по счётчику" else "Осталось $remaining ${a.counterUnit}"
 }
-@Composable internal fun CalendarPanel(tasks:List<Task>,assets:List<Asset>,today:LocalDate,onTask:(String)->Unit){
+@Composable internal fun CalendarPanel(tasks:List<Task>,assets:List<Asset>,today:LocalDate,dao:TaskDao,onTask:(String)->Unit){
     var monthKey by rememberSaveable{mutableStateOf(YearMonth.from(today).toString())}
     var selected by rememberSaveable{mutableStateOf(today.toString())}
     val month=YearMonth.parse(monthKey)
@@ -86,6 +86,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         dayTasks.take(dayLimit).forEach{(t,occurrence)->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(14.dp)){Text(t.title,style=MaterialTheme.typography.titleMedium);if(occurrence.projected)Text("Ориентировочно",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.tertiary);Text("${t.minutes} мин · ${t.category}");t.assetId?.let{assetsById[it]}?.let{Text(it.title)}}}}
         if(dayTasks.size>dayLimit)OutlinedButton(onClick={dayLimit+=30},modifier=Modifier.fillMaxWidth()){Text("Показать ещё · "+(dayTasks.size-dayLimit))}
         Text("Ближайший срок — назначенный. Последующие повторения на год вперёд — ориентировочные; они могут измениться после выполнения или переноса.",style=MaterialTheme.typography.bodySmall)
+        CalendarExportPanel(dao,active.any{it.due!=null})
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)

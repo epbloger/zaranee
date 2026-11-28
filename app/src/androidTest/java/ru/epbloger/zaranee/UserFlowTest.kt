@@ -228,9 +228,9 @@ class UserFlowTest{
         compose.onNodeWithTag("task-pinned").assertIsDisplayed()
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         assertEquals(setOf(before.tasks.single().id),ru.epbloger.zaranee.ui.TaskPinStore.read(context))
-        compose.onNodeWithTag("main-list").performScrollToNode(hasContentDescription("Другие действия"))
-        compose.onNodeWithContentDescription("Другие действия").performClick()
-        compose.onNodeWithText("Открепить").performClick()
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("task-pinned"))
+        compose.onNodeWithTag("task-pinned").assertHasClickAction().assertIsDisplayed().performClick()
+        compose.waitUntil(5000){ru.epbloger.zaranee.ui.TaskPinStore.read(context).isEmpty()}
         compose.onNodeWithTag("task-pinned").assertDoesNotExist()
         assertTrue(ru.epbloger.zaranee.ui.TaskPinStore.read(context).isEmpty())
         assertEquals(before,runBlocking{db.tasks().snapshot().normalized()})

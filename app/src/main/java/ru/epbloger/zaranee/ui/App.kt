@@ -138,7 +138,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                     8->{item{ru.epbloger.zaranee.security.LockSettingsPanel(onLockChanged)}}
                     7->{item{TemplatePanel(templates,onPick={templateId=it.id;editId=null;newAssetId=null;editor=true},onBulk={selected->if(!addingTemplates){addingTemplates=true;runAction{try{dao.insertMany(selected.map{it.toTask(today)});tab=0;snack.showSnackbar("Дела добавлены")}finally{addingTemplates=false}}}})}}
                     6->{item{ru.epbloger.zaranee.backup.BackupPanel(dao,backupSession)}}
-                    1->{item{CalendarPanel(tasks,assets,today){id->editId=id;newAssetId=null;templateId=null;editor=true}}}
+                    1->{item{CalendarPanel(tasks,assets,today,dao){id->editId=id;newAssetId=null;templateId=null;editor=true}}}
                     2->{item{AssetsPanel(assets,tasks,dao,onNewTask={id->newAssetId=id;editId=null;templateId=null;editor=true},onTask={id->editId=id;newAssetId=null;templateId=null;editor=true})}}
                     0->{
                         item{Text("Мои дела",style=MaterialTheme.typography.headlineMedium);Text(today.format(fmt))}
@@ -286,7 +286,8 @@ private fun status(t:Task,today:LocalDate):String = when {
     val dark=MaterialTheme.colorScheme.surface.luminance()<0.5f;val overdue=t.due?.let{it<today.toString()}==true&&!t.closed&&!t.paused
     val indicator=if(t.closed||t.paused)null else TaskProgress.nearest(TaskProgress.date(lastCompleted?.let(LocalDate::parse),t.due?.let(LocalDate::parse),today),TaskProgress.counter(t.counterBase,t.counterStep,asset?.reading))
     Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        if(pinned)Text("Закреплено",modifier=Modifier.testTag("task-pinned"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+        if(pinned&&onPin!=null)AssistChip(onClick=onPin,label={Text("Закреплено")},leadingIcon={Icon(Icons.Default.PushPin,null)},modifier=Modifier.heightIn(min=48.dp).testTag("task-pinned").semantics{contentDescription="Открепить дело"})
+        else if(pinned)Text("Закреплено",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
         Text(t.title,style=MaterialTheme.typography.titleMedium);Text(status(t,today),color=if(overdue)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface);Text(if(t.category=="Без категории")"${t.minutes} мин" else "${t.category} · ${t.minutes} мин",style=MaterialTheme.typography.bodySmall)
         if(lastCompleted!=null)Text(TaskTiming.lastText(LocalDate.parse(lastCompleted),today){it.format(fmt)},modifier=Modifier.testTag("task-last-completed"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(asset!=null){Text(asset.title,style=MaterialTheme.typography.bodySmall);counterLabel(t,asset)?.let{Text(it,color=if(!t.closed&&!t.paused&&counterDue(t,asset))MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)}}
