@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import ru.epbloger.zaranee.domain.Money
 import ru.epbloger.zaranee.domain.AssetDraft
 import ru.epbloger.zaranee.domain.TaskProgress
+import ru.epbloger.zaranee.domain.CounterForecast
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -90,7 +91,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun AssetsPanel(assets:List<Asset>,tasks:List<Task>,dao:TaskDao,onNewTask:(String)->Unit,onTask:(String)->Unit){
+@Composable internal fun AssetsPanel(assets:List<Asset>,tasks:List<Task>,dao:TaskDao,today:LocalDate,onNewTask:(String)->Unit,onTask:(String)->Unit){
     var add by rememberSaveable{mutableStateOf(false)}
     var editId by rememberSaveable{mutableStateOf<String?>(null)}
     var readingId by rememberSaveable{mutableStateOf<String?>(null)}
@@ -134,9 +135,22 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                     a.purchaseCostMinor?.let{Text("Стоимость покупки: "+Money.rubles(it))}
                     if(a.notes.isNotBlank())Text(a.notes)
                     a.purchaseDate?.let{Text("Дата покупки: $it")}
-                    linked.take(linkedLimit).forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(12.dp)){Text(t.title);t.due?.let{Text("Срок: $it",style=MaterialTheme.typography.bodySmall)};counterLabel(t,a)?.let{Text(it,style=MaterialTheme.typography.bodySmall)}}}}
-                    if(linked.size>linkedLimit)TextButton(onClick={linkedLimit+=25}){Text("Показать ещё дела")}
                     val readings by remember(dao,a.id){dao.readings(a.id)}.collectAsState(initial=emptyList())
+                    val zone=java.time.ZoneId.systemDefault()
+                    val rate=remember(readings,a.reading,today,zone){
+                        a.reading?.let{current->CounterForecast.rate(readings.map{r->CounterForecast.Sample(java.time.Instant.ofEpochMilli(r.recordedAt).atZone(zone).toLocalDate(),r.value)},current,today)}
+                    }
+                    linked.take(linkedLimit).forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(12.dp)){
+                        Text(t.title)
+                        t.due?.let{Text("Срок: $it",style=MaterialTheme.typography.bodySmall)}
+                        counterLabel(t,a)?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
+                        if(!a.archived&&!t.closed&&!t.paused){
+                            val estimate=CounterForecast.date(rate,t.counterBase,t.counterStep,today)
+                            if(estimate!=null&&(t.due==null||estimate.toString()<t.due))Text("По счётчику ориентировочно: "+estimate.format(DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))),modifier=Modifier.testTag("counter-forecast-"+t.id),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }}}
+                    if(linked.size>linkedLimit)TextButton(onClick={linkedLimit+=25}){Text("Показать ещё дела")}
+                    if(rate!=null&&linked.any{!it.closed&&!it.paused&&it.counterStep!=null})Text("Прогноз по недавним показаниям. Он не меняет назначенные сроки и напоминания.",style=MaterialTheme.typography.bodySmall)
                     if(readings.isNotEmpty()){Text("История показаний",style=MaterialTheme.typography.titleMedium);readings.take(10).forEach{r->Text("${r.value} ${a.counterUnit} · "+java.time.Instant.ofEpochMilli(r.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate())}}
                     TextButton(enabled=!busy,onClick={action{if(!dao.archiveAsset(a.id,a.revision,!a.archived))error="Вещь уже изменена. Попробуй снова."}}){Text(if(a.archived)"Вернуть из архива" else "В архив")}
                 }

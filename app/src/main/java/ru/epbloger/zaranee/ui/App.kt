@@ -142,7 +142,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                     7->{item{TemplatePanel(templates,onPick={templateId=it.id;editId=null;newAssetId=null;editor=true},onBulk={selected->if(!addingTemplates){addingTemplates=true;runAction{try{dao.insertMany(selected.map{it.toTask(today)});tab=0;snack.showSnackbar("Дела добавлены")}finally{addingTemplates=false}}}})}}
                     6->{item{ru.epbloger.zaranee.backup.BackupPanel(dao,backupSession)}}
                     1->{item{CalendarPanel(tasks,assets,today,dao){id->editId=id;newAssetId=null;templateId=null;editor=true}}}
-                    2->{item{AssetsPanel(assets,tasks,dao,onNewTask={id->newAssetId=id;editId=null;templateId=null;editor=true},onTask={id->editId=id;newAssetId=null;templateId=null;editor=true})}}
+                    2->{item{AssetsPanel(assets,tasks,dao,today,onNewTask={id->newAssetId=id;editId=null;templateId=null;editor=true},onTask={id->editId=id;newAssetId=null;templateId=null;editor=true})}}
                     0->{
                         item{Text("Мои дела",style=MaterialTheme.typography.headlineMedium);Text(today.format(fmt))}
                         if(backupReminder.due(today,hasBackupData))item{
