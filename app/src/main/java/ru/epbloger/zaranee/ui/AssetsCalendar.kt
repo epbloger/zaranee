@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import ru.epbloger.zaranee.domain.Money
+import ru.epbloger.zaranee.domain.AssetDraft
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -104,9 +106,9 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     fun action(block:suspend ()->Unit){if(busy)return;busy=true;scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Не удалось сохранить. Проверь введённые данные."}finally{busy=false}}}
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Мои вещи",style=MaterialTheme.typography.headlineMedium)
-        Button(enabled=!busy,onClick={add=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Добавить вещь")}
+        Button(enabled=!busy,onClick={add=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("asset-add")){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Добавить вещь")}
         if(assets.isEmpty())Text("Добавь автомобиль, технику или другую вещь, чтобы вести историю обслуживания.")
-        if(assets.size>5)OutlinedTextField(assetQuery,{assetQuery=it.take(200);assetLimit=25},label={Text("Найти вещь")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        if(assets.size>5||assetQuery.isNotBlank())OutlinedTextField(assetQuery,{assetQuery=it.take(200);assetLimit=25},label={Text("Найти вещь")},singleLine=true,modifier=Modifier.fillMaxWidth())
         if(assets.any{it.archived})FilterChip(selected=showArchived,onClick={showArchived=!showArchived;assetLimit=25},label={Text("Показать архивные")})
         if(assets.isNotEmpty()&&visibleAssets.isEmpty())Text("Нет подходящих вещей.")
         visibleAssets.take(assetLimit).forEach{a->
@@ -170,22 +172,38 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var picker by rememberSaveable{mutableIntStateOf(0)}
     val parsed=reading.toLongOrNull()
     val amount=Money.parse(cost)
-    val valid=title.isNotBlank()&&title.length<=200&&model.length<=200&&serial.length<=200&&notes.length<=2000&&unit.length<=40&&(cost.isBlank()||amount!=null)&&(unit.isBlank()&&reading.isBlank()||unit.isNotBlank()&&parsed!=null&&parsed>=0)&&(bought==null||warranty==null||warranty!!>=bought!!)
+    val detailsValid=AssetDraft.detailsValid(model,serial,notes,cost,bought,warranty)
+    val counterValid=AssetDraft.counterValid(unit,reading)
+    val valid=AssetDraft.titleValid(title)&&detailsValid&&counterValid
+    var detailsOpen by rememberSaveable{mutableStateOf(initial!=null&&(model.isNotBlank()||serial.isNotBlank()||cost.isNotBlank()||notes.isNotBlank()||bought!=null||warranty!=null))}
+    var counterOpen by rememberSaveable{mutableStateOf(false)}
+    val showDetails=detailsOpen||!detailsValid
+    val showCounter=counterOpen||!counterValid||unit.isNotBlank()
     val draft=draftFingerprint(title,model,serial,cost,notes,unit,reading,bought,warranty)
     val initialDraft=rememberSaveable{draft}
     var discard by rememberSaveable{mutableStateOf(false)}
     val dismiss={if(!saving){if(draft!=initialDraft)discard=true else onClose()}}
     AlertDialog(onDismissRequest=dismiss,title={Text(if(initial==null)"Новая вещь" else "Редактировать вещь")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        OutlinedTextField(title,{title=it.take(201)},label={Text("Название")},singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})
+        OutlinedTextField(title,{title=it.take(201)},label={Text("Название")},modifier=Modifier.fillMaxWidth().testTag("asset-title"),singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})
+        if(initial==null)Text("Например, автомобиль, кофемашина или фильтр воды.",style=MaterialTheme.typography.bodySmall)
+        TextButton(onClick={detailsOpen=!showDetails},enabled=detailsValid,modifier=Modifier.testTag("asset-details")){Text(if(!detailsValid)"Исправь данные о вещи" else if(showDetails)"Скрыть детали" else "Добавить данные о вещи")}
+        if(showDetails){
         OutlinedTextField(model,{model=it.take(201)},label={Text("Модель (необязательно)")},singleLine=true,isError=model.length>200,supportingText={if(model.length>200)Text("Не более 200 символов")})
         OutlinedTextField(serial,{serial=it.take(201)},label={Text("Серийный номер")},singleLine=true,isError=serial.length>200,supportingText={if(serial.length>200)Text("Не более 200 символов")})
         OutlinedTextField(cost,{cost=it.take(24)},label={Text("Стоимость покупки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null)
         OutlinedTextField(notes,{notes=it.take(2001)},label={Text("Заметки")},minLines=2,maxLines=4,isError=notes.length>2000,supportingText={if(notes.length>2000)Text("Не более 2000 символов")})
         OutlinedButton(onClick={picker=1}){Text("Куплена: "+(bought?:"не указано"))}
         OutlinedButton(onClick={picker=2}){Text("Гарантия до: "+(warranty?:"не указано"))}
-        if(initial==null)OutlinedTextField(unit,{unit=it.take(41);if(it.isBlank())reading=""},label={Text("Счётчик, например км")},singleLine=true,isError=unit.length>40,supportingText={if(unit.length>40)Text("Не более 40 символов")})
-        if(initial==null&&unit.isNotBlank())OutlinedTextField(reading,{reading=it.take(24)},label={Text("Текущее показание")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=parsed==null||parsed<0)
-    }},confirmButton={Button(enabled=valid&&!saving,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed,revision=revision,serial=serial.trim(),purchaseCostMinor=amount,notes=notes.trim()))}){Text("Сохранить")}},dismissButton={TextButton(enabled=!saving,onClick=dismiss){Text("Отмена")}})
+        if(bought!=null&&warranty!=null&&warranty!!<bought!!)Text("Гарантия не может закончиться до покупки.",color=MaterialTheme.colorScheme.error)
+        }
+        if(initial==null){
+            TextButton(onClick={counterOpen=!showCounter},enabled=counterValid&&unit.isBlank(),modifier=Modifier.testTag("asset-counter")){Text(if(showCounter)"Счётчик" else "Добавить счётчик")}
+            if(showCounter){Text("Для обслуживания по пробегу, часам или другим показаниям.",style=MaterialTheme.typography.bodySmall)
+            OutlinedTextField(unit,{unit=it.take(41);if(it.isBlank())reading=""},label={Text("Единица, например км")},modifier=Modifier.fillMaxWidth().testTag("asset-unit"),singleLine=true,isError=unit.length>40,supportingText={if(unit.length>40)Text("Не более 40 символов")})
+            if(unit.isNotBlank())OutlinedTextField(reading,{reading=it.take(24)},label={Text("Текущее показание")},modifier=Modifier.fillMaxWidth().testTag("asset-reading"),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=parsed==null||parsed<0,supportingText={if(parsed==null||parsed<0)Text("Введи целое число от 0")})
+            }
+        }else if(unit.isNotBlank())Text("Счётчик: "+reading+" "+unit+". Показания меняются в карточке вещи.",style=MaterialTheme.typography.bodySmall)
+    }},confirmButton={Button(modifier=Modifier.testTag("asset-save"),enabled=valid&&!saving,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed,revision=revision,serial=serial.trim(),purchaseCostMinor=amount,notes=notes.trim()))}){Text("Сохранить")}},dismissButton={TextButton(enabled=!saving,onClick=dismiss){Text("Отмена")}})
     if(discard)DiscardDraftDialog(onKeep={discard=false},onDiscard={discard=false;onClose()})
     if(picker!=0){
         val existing=(if(picker==1)bought else warranty)?.let(LocalDate::parse)

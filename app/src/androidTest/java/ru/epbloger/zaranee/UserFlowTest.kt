@@ -142,4 +142,20 @@ class UserFlowTest{
         assertEquals("DAY",task.unit)
         assertEquals(java.time.LocalDate.now().toString(),task.due)
     }
+
+    @Test fun assetCanBeCreatedWithOnlyName(){
+        compose.onNodeWithText("Пропустить").performClick()
+        compose.onNodeWithText("Вещи").performClick()
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("asset-add"))
+        compose.onNodeWithTag("asset-add").performClick()
+        compose.onNodeWithTag("asset-title").performTextInput("Кофемашина")
+        compose.onNodeWithTag("asset-unit").assertDoesNotExist()
+        compose.onNodeWithText("Серийный номер").assertDoesNotExist()
+        compose.onNodeWithTag("asset-save").assertIsEnabled().performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().assets.size==1}}
+        val asset=runBlocking{db.tasks().snapshot().assets.single()}
+        assertEquals("Кофемашина",asset.title)
+        assertNull(asset.reading)
+        assertEquals("",asset.counterUnit)
+    }
 }
