@@ -196,8 +196,7 @@ abstract class TaskDao {
     @Transaction open suspend fun undo(id:String):Boolean {
         val c=getCompletion(id) ?: return false
         val t=get(c.taskId) ?: return false
-        if(t.deleted || t.revision!=c.revision) return false
-        if(t.due!=c.nextDue||t.checklist!=c.checklist||t.assetId!=c.assetId)return false
+        if(!t.canUndoCompletion(c))return false
         val restored=t.copy(due=c.scheduled,closed=c.previousClosed,revision=DataBounds.revision(t.revision),counterBase=c.previousCounterBase,originalDue=c.previousOriginalDue,checkedMask=c.previousCheckedMask,occurrence=DataBounds.revision(t.occurrence))
         validateLink(restored)
         update(restored)

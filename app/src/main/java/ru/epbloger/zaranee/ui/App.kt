@@ -66,6 +66,8 @@ private fun status(t:Task,today:LocalDate):String = when {
         var planDialog by rememberSaveable{mutableStateOf(false)}
         var confirmChecklistId by rememberSaveable{mutableStateOf<String?>(null)}
         var historyId by rememberSaveable{mutableStateOf<String?>(null)}
+        var undoHistoryId by rememberSaveable{mutableStateOf<String?>(null)}
+        var undoHistoryEpoch by rememberSaveable{mutableLongStateOf(-1L)}
         var more by remember{mutableStateOf(false)}
         val contextTips=remember{contextTipKeys()}
         val context=LocalContext.current
@@ -102,10 +104,20 @@ private fun status(t:Task,today:LocalDate):String = when {
         val listState=listStates[tab.coerceIn(0,listStates.lastIndex)]
         val scope=rememberCoroutineScope()
         val snack=remember{SnackbarHostState()}
-        BackHandler(enabled=!backupBusy&&guide<0&&tab!=0&&!editor&&deleteId==null&&moveId==null&&detailsId==null&&skipId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog){tab=0}
+        BackHandler(enabled=!backupBusy&&guide<0&&tab!=0&&!editor&&deleteId==null&&moveId==null&&detailsId==null&&skipId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&undoHistoryId==null){tab=0}
         BackHandler(enabled=backupBusy){}
         fun runAction(action:suspend ()->Unit){scope.launch{try{action()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){snack.showSnackbar("Не удалось сохранить изменения. Попробуй ещё раз.")}}}
-        fun finishTask(t:Task,allowIncomplete:Boolean=false){runAction{val id=dao.complete(t.id,t.revision,today,allowIncomplete=allowIncomplete);if(id==null)snack.showSnackbar("Дело уже изменилось. Попробуй ещё раз.");if(id!=null&&snack.showSnackbar("Выполнено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed){if(!dao.undo(id))snack.showSnackbar("Дело уже изменено. Отмена недоступна.")}}}
+        suspend fun undoCompletion(id:String,epoch:Long):Boolean=Reminders.withDataLock{
+            Reminders.epoch(context)==epoch&&dao.undo(id)
+        }
+        fun finishTask(t:Task,allowIncomplete:Boolean=false){
+            val epoch=Reminders.epoch(context)
+            runAction{
+                val id=Reminders.withDataLock{if(Reminders.epoch(context)==epoch)dao.complete(t.id,t.revision,today,allowIncomplete=allowIncomplete)else null}
+                if(id==null)snack.showSnackbar("Дело уже изменилось. Попробуй ещё раз.")
+                else if(snack.showSnackbar("Выполнено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed&&!undoCompletion(id,epoch))snack.showSnackbar("Дело уже изменено. Отмена недоступна.")
+            }
+        }
         if(guide>=0){Tutorial(guide,::changeGuide)}else{
         Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(enabled=!backupBusy,onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};Box{IconButton(enabled=!backupBusy,onClick={more=true}){Icon(Icons.Default.MoreVert,"Ещё")};DropdownMenu(expanded=more&&!backupBusy,onDismissRequest={more=false}){DropdownMenuItem(text={Text("История")},onClick={more=false;historyId=null;tab=4});DropdownMenuItem(text={Text("Корзина")},onClick={more=false;tab=5});DropdownMenuItem(text={Text("Резервные копии")},onClick={more=false;tab=6});DropdownMenuItem(text={Text("Шаблоны")},onClick={more=false;tab=7});DropdownMenuItem(text={Text("Настройки")},onClick={more=false;tab=9});DropdownMenuItem(text={Text("Защита")},onClick={more=false;tab=8});DropdownMenuItem(text={Text("Обучение")},onClick={more=false;changeGuide(0)})}}})},snackbarHost={SnackbarHost(snack)},bottomBar={Column{if(showAds&&(tab==0||tab==3)&&!editor&&deleteId==null&&moveId==null&&skipId==null&&detailsId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&!more)ru.epbloger.zaranee.ads.ZaraneeAdBanner();NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,enabled=!backupBusy,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }}},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(modifier=Modifier.testTag("main-add-task").semantics{contentDescription="Добавить дело"},onClick={editId=null;newAssetId=null;templateId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
             LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("main-list"),state=listState,contentPadding=PaddingValues(16.dp,12.dp,16.dp,100.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -127,7 +139,9 @@ private fun status(t:Task,today:LocalDate):String = when {
                         if(visible.isEmpty())item{Text(if(tasks.isEmpty())"Добавь первое дело — например, замену фильтра." else "Здесь пока нет дел.")}
                         items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},lastCompleted=lastByTask[t.id],onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveEpoch=Reminders.epoch(context);moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
                     }
-                    4->{item{Text("История",style=MaterialTheme.typography.headlineMedium);if(historyId!=null)TextButton(onClick={historyId=null}){Text("Показать всю историю")}};val shown=history.filter{historyId==null||it.taskId==historyId};item{HistoryExport(dao,historyId,shown.isNotEmpty())};if(shown.isEmpty())item{Text("Здесь появятся выполненные дела.")};items(shown,key={it.id}){c->HistoryCard(c,c.assetId?.let{assetsById[it]})}}
+                    4->{item{Text("История",style=MaterialTheme.typography.headlineMedium);if(historyId!=null)TextButton(onClick={historyId=null}){Text("Показать всю историю")}};val shown=history.filter{historyId==null||it.taskId==historyId};item{HistoryExport(dao,historyId,shown.isNotEmpty())};if(shown.isEmpty())item{Text("Здесь появятся выполненные дела.")};items(shown,key={it.id}){c->
+                        HistoryCard(c,c.assetId?.let{assetsById[it]},onUndo=if(tasksById[c.taskId]?.canUndoCompletion(c)==true){{undoHistoryEpoch=Reminders.epoch(context);undoHistoryId=c.id}}else null)
+                    }}
                     3->{item{StatisticsPanel(history,assets,today)}}
                     5->{item{Text("Корзина",style=MaterialTheme.typography.headlineMedium);Text("Удалённые дела можно вернуть. История сохраняется.")};items(trash,key={it.id}){t->Card{Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text(t.title,Modifier.weight(1f));TextButton(onClick={runAction{dao.setDeleted(t.id,t.revision,false)}}){Text("Вернуть")}}}}}
                 }
@@ -159,13 +173,25 @@ private fun status(t:Task,today:LocalDate):String = when {
                 }
             })
         }
+        if(undoHistoryId!=null){
+            val entry=history.firstOrNull{it.id==undoHistoryId}
+            val canUndo=entry!=null&&tasksById[entry.taskId]?.canUndoCompletion(entry)==true&&undoHistoryEpoch==Reminders.epoch(context)
+            AlertDialog(onDismissRequest={undoHistoryId=null},title={Text(if(entry?.skipped==true)"Отменить пропуск?" else "Отменить выполнение?")},text={Text(if(canUndo)"Прежний срок и состояние дела восстановятся. Эта запись будет удалена из истории." else "Дело уже изменилось. Эту запись нельзя безопасно отменить.")},confirmButton={
+                if(canUndo&&entry!=null)Button(modifier=Modifier.testTag("history-undo-confirm"),onClick={
+                    val epoch=undoHistoryEpoch
+                    undoHistoryId=null
+                    runAction{if(undoCompletion(entry.id,epoch))snack.showSnackbar("Прежнее состояние дела восстановлено.")else snack.showSnackbar("Дело уже изменено. Отмена недоступна.")}
+                }){Text("Подтвердить")}
+                else TextButton(onClick={undoHistoryId=null}){Text("Понятно")}
+            },dismissButton={TextButton(onClick={undoHistoryId=null}){Text("Назад")}})
+        }
         val skipping=tasks.firstOrNull{it.id==skipId}
-        if(skipping!=null)AlertDialog(onDismissRequest={skipId=null},title={Text("Пропустить выполнение?")},text={Text("Это дело не будет считаться выполненным. Следующий срок рассчитается по расписанию.")},confirmButton={Button(onClick={skipId=null;runAction{val id=dao.skip(skipping.id,skipRevision,today);if(id!=null&&snack.showSnackbar("Выполнение пропущено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed)dao.undo(id)}}){Text("Пропустить")}},dismissButton={TextButton(onClick={skipId=null}){Text("Отмена")}})
+        if(skipping!=null)AlertDialog(onDismissRequest={skipId=null},title={Text("Пропустить выполнение?")},text={Text("Это дело не будет считаться выполненным. Следующий срок рассчитается по расписанию.")},confirmButton={Button(onClick={val epoch=Reminders.epoch(context);val revision=skipRevision;skipId=null;runAction{val id=Reminders.withDataLock{if(Reminders.epoch(context)==epoch)dao.skip(skipping.id,revision,today)else null};if(id==null)snack.showSnackbar("Дело уже изменилось. Попробуй ещё раз.")else if(snack.showSnackbar("Выполнение пропущено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed&&!undoCompletion(id,epoch))snack.showSnackbar("Дело уже изменено. Отмена недоступна.")}}){Text("Пропустить")}},dismissButton={TextButton(onClick={skipId=null}){Text("Отмена")}})
         val checklistTask=tasks.firstOrNull{it.id==confirmChecklistId}
         if(checklistTask!=null)AlertDialog(onDismissRequest={confirmChecklistId=null},title={Text("Выполнить всё дело?")},text={Text("В чек-листе остались неотмеченные пункты. Если всё уже сделано, можно завершить дело.")},confirmButton={Button(onClick={confirmChecklistId=null;if(checklistTask.revision==checklistRevision)finishTask(checklistTask,true)else runAction{snack.showSnackbar("Дело уже изменилось. Открой его заново.")}}){Text("Выполнено всё")}},dismissButton={TextButton(onClick={confirmChecklistId=null}){Text("Назад")}})
         if(planDialog)PlanningDialog(tasks,today,onClose={planDialog=false},onApply={moves->runAction{if(dao.applyPlan(moves,today)){planDialog=false;snack.showSnackbar("Расписание обновлено")}else snack.showSnackbar("Дела изменились. Проверь новый план.")}})
         val detailed=tasks.firstOrNull{it.id==detailsId}
-        if(detailed!=null)CompletionEditor(detailed,today,lastByTask[detailed.id],onClose={detailsId=null},onSave={date,cost,minutes,note->runAction{val id=dao.complete(detailed.id,detailRevision,date,cost,minutes,note,allowIncomplete=true);detailsId=null;if(id==null)snack.showSnackbar("Дело уже изменилось. Открой его заново.");if(id!=null&&snack.showSnackbar("Выполнено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed)dao.undo(id)}})
+        if(detailed!=null)CompletionEditor(detailed,today,lastByTask[detailed.id],onClose={detailsId=null},onSave={date,cost,minutes,note->val epoch=Reminders.epoch(context);val revision=detailRevision;runAction{val id=Reminders.withDataLock{if(Reminders.epoch(context)==epoch)dao.complete(detailed.id,revision,date,cost,minutes,note,allowIncomplete=true)else null};detailsId=null;if(id==null)snack.showSnackbar("Дело уже изменилось. Открой его заново.")else if(snack.showSnackbar("Выполнено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed&&!undoCompletion(id,epoch))snack.showSnackbar("Дело уже изменено. Отмена недоступна.")}})
         if(freeTime)FreeTimeDialog(tasks,assets,today,onClose={freeTime=false},onTask={id->freeTime=false;editId=id;templateId=null;newAssetId=null;editor=true})
         if(reminderDialog){
             var enabled by remember{mutableStateOf(Reminders.enabled(context))}

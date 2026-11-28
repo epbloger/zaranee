@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ru.epbloger.zaranee.data.*
@@ -50,7 +51,7 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
         DatePickerDialog(onDismissRequest={picker=false},confirmButton={TextButton(enabled=state.selectedDateMillis!=null,onClick={state.selectedDateMillis?.let{date=Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()};picker=false}){Text("Выбрать")}},dismissButton={TextButton(onClick={picker=false}){Text("Отмена")}}){DatePicker(state)}
     }
 }
-@Composable internal fun HistoryCard(c:Completion,asset:Asset?){
+@Composable internal fun HistoryCard(c:Completion,asset:Asset?,onUndo:(()->Unit)?=null){
     Card{Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
         Text(c.title,style=MaterialTheme.typography.titleMedium)
         Text((if(c.skipped)"Пропущено " else "Выполнено ")+dateLabel(c.completed))
@@ -63,6 +64,7 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
             if(c.note.isNotBlank())Text(c.note)
             if(c.checklist.isNotBlank())Text("Чек-лист: "+c.checklist.lines().filter{it.isNotBlank()}.size+" пунктов",style=MaterialTheme.typography.bodySmall)
         }
+        if(onUndo!=null)TextButton(onClick=onUndo,modifier=Modifier.testTag("history-undo")){Text(if(c.skipped)"Отменить пропуск" else "Отменить выполнение")}
     }}
 }
 @OptIn(ExperimentalLayoutApi::class)

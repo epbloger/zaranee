@@ -158,4 +158,23 @@ class UserFlowTest{
         assertNull(asset.reading)
         assertEquals("",asset.counterUnit)
     }
+
+    @Test fun lastCompletionCanBeUndoneFromHistory(){
+        compose.onNodeWithText("Пропустить").performClick()
+        clickAdd("main-add-task")
+        compose.onNodeWithTag("task-title").performTextInput("Проверить насос")
+        compose.onNodeWithTag("task-save").performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
+        val original=runBlocking{db.tasks().snapshot().tasks.single()}
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("task-done"))
+        compose.onNodeWithTag("task-done").performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==1}}
+        compose.onNodeWithContentDescription("Ещё").performClick()
+        compose.onNodeWithText("История").performClick()
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("history-undo"))
+        compose.onNodeWithTag("history-undo").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("history-undo-confirm").assertIsEnabled().performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.isEmpty()}}
+        assertEquals(original.copy(revision=2,occurrence=2),runBlocking{db.tasks().snapshot().tasks.single()})
+    }
 }
