@@ -12,7 +12,7 @@ import ru.epbloger.zaranee.backup.BackupSnapshot
 
 @Entity(tableName="tasks")
 @Serializable
-data class Task(@PrimaryKey val id:String=UUID.randomUUID().toString(), val title:String, val mode:String, val anchor:String, val interval:Int, val unit:String, val due:String?, val category:String="Без категории", val minutes:Int=10, val revision:Long=0, val deleted:Boolean=false, val closed:Boolean=false, val weekdays:String="", val assetId:String?=null, val counterStep:Long?=null, val counterBase:Long?=null,val paused:Boolean=false,val reminderMinute:Int?=null,val reminderLeadDays:Int=0,val priority:Int=1,val strictDeadline:Boolean=false,val flexDays:Int=0,val originalDue:String?=null,val notes:String="",val checklist:String="",val checkedMask:Long=0,val occurrence:Long=0) {
+data class Task(@PrimaryKey val id:String=UUID.randomUUID().toString(), val title:String, val mode:String, val anchor:String, val interval:Int, val unit:String, val due:String?, val category:String="Без категории", val minutes:Int=10, val revision:Long=0, val deleted:Boolean=false, val closed:Boolean=false, val weekdays:String="", val assetId:String?=null, val counterStep:Long?=null, val counterBase:Long?=null,val paused:Boolean=false,val reminderMinute:Int?=null,val reminderLeadDays:Int=0,val priority:Int=1,val strictDeadline:Boolean=false,val flexDays:Int=0,val originalDue:String?=null,val notes:String="",val checklist:String="",val checkedMask:Long=0,val occurrence:Long=0,val reminderExtraDays:String?=null) {
     fun steps()=checklist.lines().map{it.trim()}.filter{it.isNotEmpty()}
     fun checklistComplete()=checkedMask==((1L shl steps().size)-1)
     fun rule()=Rule(Mode.valueOf(mode),LocalDate.parse(anchor),interval,UnitOfTime.valueOf(unit),weekdays.split(",").mapNotNull{it.toIntOrNull()}.toSet())
@@ -68,9 +68,9 @@ abstract class TaskDao {
             val reminder=get("warranty-"+old.id)
             if(reminder!=null&&!reminder.deleted&&reminder.assetId==old.id){
                 val date=updated.warrantyUntil
-                if(date==null)update(reminder.copy(paused=true,reminderMinute=null,reminderLeadDays=0,revision=DataBounds.revision(reminder.revision),occurrence=DataBounds.revision(reminder.occurrence)))
+                if(date==null)update(reminder.copy(paused=true,reminderMinute=null,reminderLeadDays=0,reminderExtraDays=null,revision=DataBounds.revision(reminder.revision),occurrence=DataBounds.revision(reminder.occurrence)))
                 else {
-                    val revised=reminder.copy(title=("Гарантия: "+updated.title).take(200),mode=Mode.ONCE.name,anchor=date,due=date,interval=1,unit=UnitOfTime.DAY.name,weekdays="",counterStep=null,counterBase=null,originalDue=null,closed=false,paused=false,strictDeadline=true,flexDays=0,reminderMinute=540,reminderLeadDays=14,revision=DataBounds.revision(reminder.revision),occurrence=DataBounds.revision(reminder.occurrence))
+                    val revised=reminder.copy(title=("Гарантия: "+updated.title).take(200),mode=Mode.ONCE.name,anchor=date,due=date,interval=1,unit=UnitOfTime.DAY.name,weekdays="",counterStep=null,counterBase=null,originalDue=null,closed=false,paused=false,strictDeadline=true,flexDays=0,reminderMinute=540,reminderLeadDays=14,reminderExtraDays=null,revision=DataBounds.revision(reminder.revision),occurrence=DataBounds.revision(reminder.occurrence))
                     validateLink(revised)
                     update(revised)
                 }
@@ -176,9 +176,7 @@ abstract class TaskDao {
         DataBounds.parse(task.anchor);DataBounds.optional(task.due);DataBounds.optional(task.originalDue)
         require(task.weekdays.isEmpty()||task.weekdays.split(",").all{it.toIntOrNull() in 1..7})
         TaskStateBounds.validate(task.rule(),task.due,task.closed,task.counterStep,task.originalDue)
-        require(task.reminderMinute==null||task.reminderMinute in 0..1439)
-        require(task.reminderLeadDays in 0..365)
-        require(task.reminderMinute!=null||task.reminderLeadDays==0)
+        ReminderStages.validate(task.reminderMinute,task.reminderLeadDays,task.reminderExtraDays)
         require(task.priority in 0..2&&task.flexDays in 0..30&&(!task.strictDeadline||task.flexDays==0)&&task.notes.length<=2000)
         require(task.steps().size<=20&&task.steps().all{it.length<=120}&&task.checklist.length<=2500&&task.checkedMask in 0..((1L shl task.steps().size)-1))
         task.originalDue?.let{LocalDate.parse(it);require(task.due!=null)}
@@ -316,5 +314,5 @@ abstract class TaskDao {
         return true
     }
 }
-@Database(entities=[Task::class,Completion::class,Asset::class,Reading::class,Attachment::class,AttachmentChunk::class],version=1,exportSchema=true)
+@Database(entities=[Task::class,Completion::class,Asset::class,Reading::class,Attachment::class,AttachmentChunk::class],version=2,exportSchema=true)
 abstract class ZaraneeDb:RoomDatabase(){abstract fun tasks():TaskDao}

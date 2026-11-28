@@ -17,6 +17,7 @@ import ru.epbloger.zaranee.domain.DataBounds
 import ru.epbloger.zaranee.domain.FileIntegrity
 import ru.epbloger.zaranee.domain.Mode
 import ru.epbloger.zaranee.domain.TaskStateBounds
+import ru.epbloger.zaranee.domain.ReminderStages
 
 @Serializable
 data class BackupSnapshot(@Required val tasks:List<Task> = emptyList(),@Required val completions:List<Completion> = emptyList(),@Required val assets:List<Asset> = emptyList(),@Required val readings:List<Reading> = emptyList(),@Required val attachments:List<Attachment> = emptyList(),@Required val attachmentChunks:List<AttachmentChunk> = emptyList()){
@@ -77,8 +78,7 @@ object BackupCodec {
             require(t.minutes in 1..1440&&t.revision>=0&&t.occurrence in 0..t.revision&&t.category.length in 1..100)
             require(t.weekdays.isEmpty()||t.weekdays.split(",").all{it.toIntOrNull() in 1..7})
             TaskStateBounds.validate(t.rule(),t.due,t.closed,t.counterStep,t.originalDue)
-            require(t.reminderMinute==null||t.reminderMinute in 0..1439)
-            require(t.reminderLeadDays in 0..365&&(t.reminderMinute!=null||t.reminderLeadDays==0))
+            ReminderStages.validate(t.reminderMinute,t.reminderLeadDays,t.reminderExtraDays)
             require(t.priority in 0..2&&t.flexDays in 0..30&&(!t.strictDeadline||t.flexDays==0)&&t.notes.length<=2000)
             require(t.steps().size<=20&&t.steps().all{it.length<=120}&&t.checklist.length<=2500&&t.checkedMask in 0..((1L shl t.steps().size)-1))
             date(t.originalDue);require(t.originalDue==null||t.due!=null)

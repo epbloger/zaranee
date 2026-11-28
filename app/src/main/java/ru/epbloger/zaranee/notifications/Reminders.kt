@@ -15,6 +15,7 @@ import java.time.Instant
 import java.time.ZoneId
 import ru.epbloger.zaranee.domain.ReminderPolicy
 import ru.epbloger.zaranee.domain.AlarmTiming
+import ru.epbloger.zaranee.domain.ReminderStages
 import ru.epbloger.zaranee.domain.NotificationAccess
 import ru.epbloger.zaranee.domain.NotificationState
 import ru.epbloger.zaranee.security.LockStore
@@ -149,9 +150,14 @@ object Reminders {
         for(t in tasks){
             val due=LocalDate.parse(requireNotNull(t.due))
             val minute=requireNotNull(t.reminderMinute)
-            val token=ReminderPolicy.identity(t.occurrence,due,minute,t.reminderLeadDays)
+            val sent=p.getString("sent:"+t.id,null)
+            val timeline=ReminderStages.timeline(t.occurrence,due,minute,t.reminderLeadDays,t.reminderExtraDays,now,zone,sent)
+            timeline.next?.let{next=AlarmTiming.earlierFuture(next,it,now)}
+            val stage=timeline.current
+            if(stage==null||timeline.laterSent){manager.cancel(t.id,PERSONAL_ID);continue}
+            val token=stage.token
             val snooze=readSnooze(p,t.id,token)
-            val target=AlarmTiming.personalTarget(due,minute,t.reminderLeadDays,zone,snooze)
+            val target=AlarmTiming.personalTarget(due,minute,stage.lead,zone,snooze)
             if(target>now){next=AlarmTiming.earlierFuture(next,target,now);manager.cancel(t.id,PERSONAL_ID);continue}
             val private=hideDetails(c)
             val deliveryKey=ReminderPolicy.deliveryKey(token,snooze)
@@ -178,9 +184,15 @@ object Reminders {
         val task=dao.get(id)?:return@guardedAction
         if(task.revision!=revision||task.deleted||task.closed||task.paused||task.reminderMinute==null||hideDetails(c))return@guardedAction
         val due=task.due?.let(LocalDate::parse)?:return@guardedAction
-        val token=ReminderPolicy.identity(task.occurrence,due,requireNotNull(task.reminderMinute),task.reminderLeadDays)
         val p=prefs(c)
-        val current=ReminderPolicy.deliveryKey(token,readSnooze(p,id,token))
+        val now=Instant.now()
+        val timeline=ReminderStages.timeline(task.occurrence,due,requireNotNull(task.reminderMinute),task.reminderLeadDays,task.reminderExtraDays,now,ZoneId.systemDefault(),p.getString("sent:"+id,null))
+        val stage=timeline.current?:return@guardedAction
+        if(timeline.laterSent)return@guardedAction
+        val token=stage.token
+        val snooze=readSnooze(p,id,token)
+        if(snooze!=null&&snooze>now)return@guardedAction
+        val current=ReminderPolicy.deliveryKey(token,snooze)
         if(!ReminderPolicy.canAct(expectedDelivery,p.getString("sent:"+id,null),current))return@guardedAction
         when(action){
             "complete"->{if(dao.complete(id,revision,LocalDate.now())==null)return@guardedAction}

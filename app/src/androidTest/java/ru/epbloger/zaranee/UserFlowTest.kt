@@ -253,4 +253,21 @@ class UserFlowTest{
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==2}}
         assertEquals(setOf(a.id,b.id),runBlocking{db.tasks().snapshot().completions.map{it.taskId}.toSet()})
     }
+
+    @Test fun chooseExistingCategoryWithoutTypingAgain(){
+        compose.onNodeWithText("Пропустить").performClick()
+        val date=java.time.LocalDate.now().toString()
+        runBlocking{db.tasks().insert(ru.epbloger.zaranee.data.Task(title="Первое",mode="ONCE",anchor=date,interval=1,unit="DAY",due=date,category="Мастерская"))}
+        clickAdd("main-add-task")
+        compose.onNodeWithTag("task-title").performTextInput("Второе")
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-advanced"))
+        compose.onNodeWithTag("task-advanced").performClick()
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-category-select"))
+        compose.onNodeWithTag("task-category-select").performClick()
+        compose.onNodeWithTag("category-editor-query").performTextInput("Мастерская")
+        compose.onNodeWithText("Выбрать название").performClick()
+        compose.onNodeWithTag("task-save").performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==2}}
+        assertEquals(setOf("Мастерская"),runBlocking{db.tasks().snapshot().tasks.map{it.category}.toSet()})
+    }
 }

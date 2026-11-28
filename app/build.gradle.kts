@@ -21,6 +21,7 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
+    sourceSets.getByName("androidTest").assets.srcDir("schemas")
     buildTypes {
         getByName("debug") { buildConfigField("String","YANDEX_BANNER_ID","\"demo-banner-yandex\"") }
         getByName("release") { buildConfigField("String","YANDEX_BANNER_ID","\"$bannerId\"") }
