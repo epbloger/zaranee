@@ -7,11 +7,12 @@ class TaskSearchIndex(tasks:List<SearchTask>,today:String){
     private val rows=tasks.map{t->Entry(t,normalize(t.title+" "+t.category+" "+t.notes),!t.closed&&!t.paused&&(t.counterDue||t.due?.let{it<=today}==true))}
         .sortedWith(compareByDescending<Entry>{it.due}.thenByDescending{it.task.priority}.thenBy{it.task.due?:"9999-12-31"}.thenBy{it.task.title}.thenBy{it.task.id})
     val dueCount=rows.count{it.due}
-    fun find(query:String,filter:String):List<String>{
+    val categories=tasks.map{it.category}.distinct().sortedWith(compareBy<String>{normalize(it)}.thenBy{it})
+    fun find(query:String,filter:String,category:String?=null):List<String>{
         val key=normalize(query).trim()
         return rows.asSequence().filter{entry->
             val t=entry.task
-            (when(filter){"Сегодня"->entry.due;"Готово"->t.closed;"Пауза"->t.paused&&!t.closed;else->!t.closed&&!t.paused})&&entry.key.contains(key)
+            (category==null||t.category==category)&&(when(filter){"Сегодня"->entry.due;"Готово"->t.closed;"Пауза"->t.paused&&!t.closed;else->!t.closed&&!t.paused})&&entry.key.contains(key)
         }.map{it.task.id}.toList()
     }
     companion object{

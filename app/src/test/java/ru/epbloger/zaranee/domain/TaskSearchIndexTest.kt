@@ -19,4 +19,15 @@ class TaskSearchIndexTest{
         assertEquals(listOf("b"),index.find("","Пауза"))
         assertEquals(listOf("c"),index.find("","Готово"))
     }
+
+    @Test fun categoryFilterCombinesWithSearchAndStatusWithoutChangingTotals(){
+        val row=SearchTask("a","Ёлка","Дом","",null,1,false,false,true)
+        val index=TaskSearchIndex(listOf(row,row.copy(id="b",category="Авто"),row.copy(id="c",category="Все",paused=true),row.copy(id="d",category="Дом",closed=true)),"2026-11-28")
+        assertEquals(setOf("Дом","Авто","Все"),index.categories.toSet())
+        assertEquals(listOf("a"),index.find("елка","Сегодня","Дом"))
+        assertEquals(listOf("d"),index.find("","Готово","Дом"))
+        assertEquals(listOf("c"),index.find("","Пауза","Все"))
+        assertEquals(emptyList<String>(),index.find("","Сегодня","Все"))
+        assertEquals(2,index.dueCount)
+    }
 }

@@ -92,6 +92,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         var editId by rememberSaveable{mutableStateOf<String?>(null)}
         var query by rememberSaveable{mutableStateOf("")}
         var filter by rememberSaveable{mutableStateOf("Все")}
+        var categoryFilter by rememberSaveable{mutableStateOf<String?>(null)}
         var deleteId by rememberSaveable{mutableStateOf<String?>(null)}
         var deleteRevision by rememberSaveable{mutableLongStateOf(-1L)}
         var moveRevision by rememberSaveable{mutableLongStateOf(-1L)}
@@ -108,7 +109,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         val assetsById=remember(assets){assets.associateBy{it.id}}
         val tasksById=remember(tasks){tasks.associateBy{it.id}}
         val searchIndex=remember(tasks,assetsById,today){TaskSearchIndex(tasks.map{t->SearchTask(t.id,t.title,t.category,t.notes,t.due,t.priority,t.closed,t.paused,counterDue(t,t.assetId?.let{assetsById[it]}))},today.toString())}
-        val visible=remember(searchIndex,query,filter,tasksById){searchIndex.find(query,filter).mapNotNull{tasksById[it]}}
+        val visible=remember(searchIndex,query,filter,categoryFilter,tasksById){searchIndex.find(query,filter,categoryFilter).mapNotNull{tasksById[it]}}
         val listStates=List(10){index->key(index){rememberLazyListState()}}
         val listState=listStates[tab.coerceIn(0,listStates.lastIndex)]
         val scope=rememberCoroutineScope()
@@ -155,7 +156,11 @@ private fun status(t:Task,today:LocalDate):String = when {
                         item{OutlinedButton(onClick={planDialog=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.CalendarMonth,null);Spacer(Modifier.width(8.dp));Text("Распределить дела на неделю")}}
                         item{OutlinedTextField(query,{query=it.take(200)},label={Text("Поиск дел")},leadingIcon={Icon(Icons.Default.Search,null)},modifier=Modifier.fillMaxWidth(),singleLine=true)}
                         item{FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Все","Сегодня","Готово","Пауза").forEach{v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(v)})}}}
-                        if(visible.isEmpty())item{Text(if(tasks.isEmpty())"Добавь первое дело — например, замену фильтра." else "Здесь пока нет дел.")}
+                        if(searchIndex.categories.size>1||categoryFilter!=null)item{CategoryFilterSelector(searchIndex.categories,categoryFilter){categoryFilter=it}}
+                        if(visible.isEmpty())item{
+                            Text(if(tasks.isEmpty())"Добавь первое дело — например, замену фильтра." else "Здесь пока нет дел.")
+                            if(query.isNotBlank()||categoryFilter!=null||filter!="Все")TextButton(onClick={query="";categoryFilter=null;filter="Все"}){Text("Сбросить фильтры")}
+                        }
                         items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},lastCompleted=lastByTask[t.id],onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveEpoch=Reminders.epoch(context);moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onCopy={if(!copying){copyId=t.id;copyRevision=t.revision;copyEpoch=Reminders.epoch(context)}},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
                     }
                     4->{item{Text("История",style=MaterialTheme.typography.headlineMedium);if(historyId!=null)TextButton(onClick={historyId=null}){Text("Показать всю историю")}};val shown=history.filter{historyId==null||it.taskId==historyId};item{HistoryExport(dao,historyId,shown.isNotEmpty())};if(shown.isEmpty())item{Text("Здесь появятся выполненные дела.")};items(shown,key={it.id}){c->
@@ -353,6 +358,8 @@ private fun status(t:Task,today:LocalDate):String = when {
     val repeating=mode==Mode.RELATIVE.name||mode==Mode.FIXED.name
     val ruleCandidate=remember(mode,parsed,n,unit,weekdays){runCatching{Rule(Mode.valueOf(mode),requireNotNull(parsed),if(repeating)requireNotNull(n) else 1,UnitOfTime.valueOf(unit),weekdays)}.getOrNull()}
     val scheduleValid=ruleCandidate?.let{r->runCatching{DataBounds.date(r.anchor);Schedule.first(r)?.let(DataBounds::date)}.isSuccess}==true
+    val inputToday=LocalDate.now()
+    val suggestion=remember(creating,title,inputToday){if(creating)QuickTaskInput.parse(title,inputToday)else null}
     val preset=QuickSchedule.matching(ruleCandidate)
     val showCustomSchedule=customSchedule||preset==null
     val nextDuePreview=remember(initial,ruleCandidate,scheduleValid){
@@ -364,7 +371,11 @@ private fun status(t:Task,today:LocalDate):String = when {
     var discard by rememberSaveable{mutableStateOf(false)}
     val dismiss={if(!saving){if(draft!=initialDraft)discard=true else onClose()}}
     AlertDialog(onDismissRequest=dismiss,title={Text(if(creating)"Новое дело" else "Редактировать дело")},text={LazyColumn(Modifier.testTag("task-editor-list"),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        item{OutlinedTextField(title,{title=it.take(201)},label={Text("Название")},modifier=Modifier.fillMaxWidth().testTag("task-title"),singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})}
+        item{OutlinedTextField(title,{title=it.take(201)},label={Text("Название")},modifier=Modifier.fillMaxWidth().testTag("task-title"),singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})
+            suggestion?.let{proposal->
+                TextButton(onClick={title=proposal.title;mode=proposal.rule.mode.name;count=proposal.rule.interval.toString();unit=proposal.rule.unit.name;date=proposal.rule.anchor.toString();days="";customSchedule=false},modifier=Modifier.fillMaxWidth().testTag("task-apply-suggestion")){Text("Применить: "+proposal.caption)}
+            }
+        }
         item{
             Text("Когда выполнять?",style=MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){

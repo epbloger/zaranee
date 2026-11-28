@@ -195,4 +195,21 @@ class UserFlowTest{
         assertEquals("Проверить пылесос (копия)",snapshot.tasks.first{it.id!=original.id}.title)
         assertTrue(snapshot.completions.isEmpty())
     }
+
+    @Test fun quickTextSuggestionOnlyAppliesWhenTapped(){
+        compose.onNodeWithText("Пропустить").performClick()
+        clickAdd("main-add-task")
+        compose.onNodeWithTag("task-title").performTextInput("Полить цветы каждый день")
+        compose.onNodeWithTag("task-title").assertTextContains("Полить цветы каждый день")
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-apply-suggestion"))
+        compose.onNodeWithTag("task-apply-suggestion").performClick()
+        compose.onNodeWithTag("task-title").assertTextContains("Полить цветы")
+        compose.onNodeWithTag("task-save").assertIsEnabled().performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
+        val task=runBlocking{db.tasks().snapshot().tasks.single()}
+        assertEquals("Полить цветы",task.title)
+        assertEquals("RELATIVE",task.mode)
+        assertEquals(1,task.interval)
+        assertEquals("DAY",task.unit)
+    }
 }
