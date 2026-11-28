@@ -235,4 +235,22 @@ class UserFlowTest{
         assertTrue(ru.epbloger.zaranee.ui.TaskPinStore.read(context).isEmpty())
         assertEquals(before,runBlocking{db.tasks().snapshot().normalized()})
     }
+
+    @Test fun batchCompletionRequiresSelectionAndConfirmation(){
+        compose.onNodeWithText("Пропустить").performClick()
+        val date=java.time.LocalDate.now().toString()
+        val a=ru.epbloger.zaranee.data.Task(title="Первое дело",mode="RELATIVE",anchor=date,interval=7,unit="DAY",due=date)
+        val b=a.copy(id=java.util.UUID.randomUUID().toString(),title="Второе дело")
+        runBlocking{db.tasks().insertMany(listOf(a,b))}
+        compose.waitUntil(5000){compose.onAllNodesWithTag("main-list").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("batch-open"))
+        compose.onNodeWithTag("batch-open").performClick()
+        compose.onNodeWithTag("batch-confirm").assertIsNotEnabled()
+        compose.onNodeWithTag("batch-row-"+a.id).performClick()
+        compose.onNodeWithTag("batch-row-"+b.id).performClick()
+        assertTrue(runBlocking{db.tasks().snapshot().completions.isEmpty()})
+        compose.onNodeWithTag("batch-confirm").assertIsEnabled().performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==2}}
+        assertEquals(setOf(a.id,b.id),runBlocking{db.tasks().snapshot().completions.map{it.taskId}.toSet()})
+    }
 }

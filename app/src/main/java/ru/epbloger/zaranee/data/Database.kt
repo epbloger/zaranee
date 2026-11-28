@@ -33,6 +33,11 @@ data class Attachment(@PrimaryKey val id:String=UUID.randomUUID().toString(),val
 @Serializable
 data class AttachmentChunk(val attachmentId:String,val part:Int,val encoded:String)
 data class HistoryExportSnapshot(val completions:List<Completion>,val assets:List<Asset>)
+fun Task.batchCandidate()=BatchCandidate(BatchRef(id,revision),due,deleted,closed,paused,strictDeadline,counterStep!=null,checklistComplete())
+sealed class BatchReceipt {
+    data class Completed(val ids:List<String>):BatchReceipt()
+    data class Moved(val receipts:List<MoveReceipt>):BatchReceipt()
+}
 @Dao
 abstract class TaskDao {
     @Query("SELECT * FROM tasks WHERE deleted=0 ORDER BY due IS NULL, due, title") abstract fun observe():Flow<List<Task>>
@@ -256,6 +261,29 @@ abstract class TaskDao {
         validateLink(next)
         update(next)
         return true
+    }
+    /** Throw on any stale or invalid row so Room rolls back the entire transaction. */
+    @Transaction open suspend fun applyBatch(refs:List<BatchRef>,action:BatchAction,target:LocalDate):BatchReceipt{
+        BatchPolicy.validate(refs)
+        DataBounds.date(target)
+        val candidates=refs.map{requireNotNull(get(it.id)).batchCandidate()}
+        require(BatchPolicy.matches(refs,candidates,action,target))
+        return when(action){
+            BatchAction.COMPLETE->BatchReceipt.Completed(refs.map{requireNotNull(complete(it.id,it.revision,target))})
+            BatchAction.MOVE->BatchReceipt.Moved(refs.map{requireNotNull(performMove(it.id,it.revision,target))})
+        }
+    }
+    @Transaction open suspend fun undoBatch(receipt:BatchReceipt){
+        when(receipt){
+            is BatchReceipt.Completed->{
+                require(receipt.ids.size in 1..BatchPolicy.MAX&&receipt.ids.distinct().size==receipt.ids.size)
+                receipt.ids.forEach{require(undo(it))}
+            }
+            is BatchReceipt.Moved->{
+                require(receipt.receipts.size in 1..BatchPolicy.MAX&&receipt.receipts.map{it.after.id}.distinct().size==receipt.receipts.size)
+                receipt.receipts.forEach{require(undoMove(it))}
+            }
+        }
     }
     @Transaction open suspend fun toggleStep(id:String,expectedRevision:Long,index:Int):Boolean{
         val t=get(id)?:return false

@@ -360,4 +360,48 @@ class DataSafetyTest{
         assertNotNull(dao.skip(t.id,2,first))
         assertEquals("2024-03-31",dao.get(t.id)!!.due)
     }
+
+    @Test fun batchCompletionRollsBackOnStaleOrInvalidTaskAndUndoIsAtomic():Unit=runBlocking{
+        val a=task("Первое");val b=task("Второе");val other=task("Не выбрано")
+        dao.insertMany(listOf(a,b,other))
+        val original=dao.snapshot().normalized()
+        val refs=listOf(BatchRef(a.id,0),BatchRef(b.id,0))
+        assertTrue(runCatching{dao.applyBatch(listOf(refs.first(),refs.last().copy(revision=1)),BatchAction.COMPLETE,today)}.isFailure)
+        assertEquals(original,dao.snapshot().normalized())
+        val result=dao.applyBatch(refs,BatchAction.COMPLETE,today)
+        assertEquals(2,dao.snapshot().completions.size)
+        assertEquals(other,dao.get(other.id))
+        dao.undoBatch(result)
+        assertTrue(dao.snapshot().completions.isEmpty())
+        assertEquals(a.copy(revision=2,occurrence=2),dao.get(a.id))
+        val repeated=dao.applyBatch(listOf(BatchRef(a.id,2),BatchRef(b.id,2)),BatchAction.COMPLETE,today)
+        assertTrue(dao.setPaused(b.id,3,true))
+        val changed=dao.snapshot().normalized()
+        assertTrue(runCatching{dao.undoBatch(repeated)}.isFailure)
+        assertEquals(changed,dao.snapshot().normalized())
+    }
+    @Test fun batchMoveKeepsStrictAndUnselectedTasksIntact():Unit=runBlocking{
+        val a=task("Первое");val b=task("Второе");val strict=task("Строгое").copy(strictDeadline=true)
+        dao.insertMany(listOf(a,b,strict))
+        val before=dao.snapshot().normalized()
+        val date=today.plusDays(2)
+        assertTrue(runCatching{dao.applyBatch(listOf(BatchRef(a.id,0),BatchRef(strict.id,0)),BatchAction.MOVE,date)}.isFailure)
+        assertEquals(before,dao.snapshot().normalized())
+        val result=dao.applyBatch(listOf(BatchRef(a.id,0),BatchRef(b.id,0)),BatchAction.MOVE,date)
+        assertEquals(date.toString(),dao.get(a.id)!!.due)
+        assertEquals(date.toString(),dao.get(b.id)!!.due)
+        assertEquals(strict,dao.get(strict.id))
+        dao.undoBatch(result)
+        assertEquals(a.copy(revision=2,occurrence=2),dao.get(a.id))
+        assertEquals(b.copy(revision=2,occurrence=2),dao.get(b.id))
+        assertTrue(dao.snapshot().completions.isEmpty())
+    }
+    @Test fun batchFailureAfterFirstMutationRollsBackAllRows():Unit=runBlocking{
+        val a=task("Первое")
+        val b=task("Граница").copy(mode=Mode.FIXED.name,anchor="9999-12-31",due="9999-12-31",interval=1,unit=UnitOfTime.DAY.name)
+        dao.insertMany(listOf(a,b))
+        val before=dao.snapshot().normalized()
+        assertTrue(runCatching{dao.applyBatch(listOf(BatchRef(a.id,0),BatchRef(b.id,0)),BatchAction.COMPLETE,today)}.isFailure)
+        assertEquals(before,dao.snapshot().normalized())
+    }
 }

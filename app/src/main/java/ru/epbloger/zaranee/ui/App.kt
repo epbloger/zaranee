@@ -93,6 +93,9 @@ private fun status(t:Task,today:LocalDate):String = when {
         var query by rememberSaveable{mutableStateOf("")}
         var filter by rememberSaveable{mutableStateOf("Все")}
         var categoryFilter by rememberSaveable{mutableStateOf<String?>(null)}
+        var bulkOpen by remember{mutableStateOf(false)}
+        var bulkBusy by remember{mutableStateOf(false)}
+        var bulkEpoch by remember{mutableLongStateOf(-1L)}
         var deleteId by rememberSaveable{mutableStateOf<String?>(null)}
         var deleteRevision by rememberSaveable{mutableLongStateOf(-1L)}
         var moveRevision by rememberSaveable{mutableLongStateOf(-1L)}
@@ -130,7 +133,7 @@ private fun status(t:Task,today:LocalDate):String = when {
             }
         }
         if(guide>=0){Tutorial(guide,::changeGuide)}else{
-        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(enabled=!backupBusy,onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};Box{IconButton(enabled=!backupBusy,onClick={more=true}){Icon(Icons.Default.MoreVert,"Ещё")};DropdownMenu(expanded=more&&!backupBusy,onDismissRequest={more=false}){DropdownMenuItem(text={Text("История")},onClick={more=false;historyId=null;tab=4});DropdownMenuItem(text={Text("Корзина")},onClick={more=false;tab=5});DropdownMenuItem(text={Text("Резервные копии")},onClick={more=false;tab=6});DropdownMenuItem(text={Text("Шаблоны")},onClick={more=false;tab=7});DropdownMenuItem(text={Text("Настройки")},onClick={more=false;tab=9});DropdownMenuItem(text={Text("Защита")},onClick={more=false;tab=8});DropdownMenuItem(text={Text("Обучение")},onClick={more=false;changeGuide(0)})}}})},snackbarHost={SnackbarHost(snack)},bottomBar={Column{if(showAds&&(tab==0||tab==3)&&!editor&&deleteId==null&&moveId==null&&skipId==null&&detailsId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&!more&&copyId==null)ru.epbloger.zaranee.ads.ZaraneeAdBanner();NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,enabled=!backupBusy,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }}},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(modifier=Modifier.testTag("main-add-task").semantics{contentDescription="Добавить дело"},onClick={editId=null;newAssetId=null;templateId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
+        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},actions={IconButton(enabled=!backupBusy,onClick={reminderDialog=true}){Icon(Icons.Default.Notifications,"Напоминания")};Box{IconButton(enabled=!backupBusy,onClick={more=true}){Icon(Icons.Default.MoreVert,"Ещё")};DropdownMenu(expanded=more&&!backupBusy,onDismissRequest={more=false}){DropdownMenuItem(text={Text("История")},onClick={more=false;historyId=null;tab=4});DropdownMenuItem(text={Text("Корзина")},onClick={more=false;tab=5});DropdownMenuItem(text={Text("Резервные копии")},onClick={more=false;tab=6});DropdownMenuItem(text={Text("Шаблоны")},onClick={more=false;tab=7});DropdownMenuItem(text={Text("Настройки")},onClick={more=false;tab=9});DropdownMenuItem(text={Text("Защита")},onClick={more=false;tab=8});DropdownMenuItem(text={Text("Обучение")},onClick={more=false;changeGuide(0)})}}})},snackbarHost={SnackbarHost(snack)},bottomBar={Column{if(showAds&&(tab==0||tab==3)&&!editor&&deleteId==null&&moveId==null&&skipId==null&&detailsId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&!more&&copyId==null&&!bulkOpen)ru.epbloger.zaranee.ads.ZaraneeAdBanner();NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,enabled=!backupBusy,onClick={tab=i},icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }}},floatingActionButton={if(tab==0)ExtendedFloatingActionButton(modifier=Modifier.testTag("main-add-task").semantics{contentDescription="Добавить дело"},onClick={editId=null;newAssetId=null;templateId=null;editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
             LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("main-list"),state=listState,contentPadding=PaddingValues(16.dp,12.dp,16.dp,100.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if(tab in contextTips)item{ContextHint(tab)}
                 when(tab){
@@ -158,6 +161,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                         item{OutlinedTextField(query,{query=it.take(200)},label={Text("Поиск дел")},leadingIcon={Icon(Icons.Default.Search,null)},modifier=Modifier.fillMaxWidth(),singleLine=true)}
                         item{FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Все","Сегодня","Готово","Пауза").forEach{v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(v)})}}}
                         if(searchIndex.categories.size>1||categoryFilter!=null)item{CategoryFilterSelector(searchIndex.categories,categoryFilter){categoryFilter=it}}
+                        if(visible.size>=2&&filter!="Готово"&&filter!="Пауза")item{TextButton(enabled=!backupBusy&&!bulkBusy,onClick={bulkEpoch=Reminders.epoch(context);bulkOpen=true},modifier=Modifier.fillMaxWidth().testTag("batch-open")){Text("Выбрать несколько дел")}}
                         if(visible.isEmpty())item{
                             Text(if(tasks.isEmpty())"Добавь первое дело — например, замену фильтра." else "Здесь пока нет дел.")
                             if(query.isNotBlank()||categoryFilter!=null||filter!="Все")TextButton(onClick={query="";categoryFilter=null;filter="Все"}){Text("Сбросить фильтры")}
@@ -172,6 +176,31 @@ private fun status(t:Task,today:LocalDate):String = when {
                 }
             }
         }
+        if(bulkOpen)BatchTaskDialog(visible,today,bulkBusy,onClose={bulkOpen=false},onApply={refs,action,target->
+            if(!bulkBusy){
+                bulkBusy=true
+                val epoch=bulkEpoch
+                scope.launch{
+                    val receipt=try{
+                        Reminders.withDataLock{
+                            require(Reminders.epoch(context)==epoch)
+                            dao.applyBatch(refs,action,target)
+                        }
+                    }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null}finally{bulkBusy=false;bulkOpen=false}
+                    if(receipt==null)snack.showSnackbar("Ничего не изменено. Проверь выбранные дела.")
+                    else{
+                        runCatching{Reminders.refresh(context)}
+                        val message=if(action==BatchAction.COMPLETE)"Выполнено дел: " else "Перенесено дел: "
+                        if(snack.showSnackbar(message+refs.size,actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed){
+                            val undone=try{Reminders.withDataLock{require(Reminders.epoch(context)==epoch);dao.undoBatch(receipt)};true}
+                                catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){false}
+                            if(undone){runCatching{Reminders.refresh(context)};snack.showSnackbar("Все изменения отменены.")}
+                            else snack.showSnackbar("Дела уже изменились. Ничего не отменено.")
+                        }
+                    }
+                }
+            }
+        })
         val editing=tasks.firstOrNull{it.id==editId}
         val template=remember(templateId){templates.firstOrNull{it.id==templateId}?.toTask(today)}
         if(editor && (editId==null || editing!=null))key(editId){TaskEditor(initial=editing?:template,creating=editing==null,assets=assets,defaultAssetId=newAssetId,saving=savingTask,onClose={editor=false},onSave={t->if(!savingTask){savingTask=true;runAction{try{if(editing==null){dao.insert(t)}else if(!dao.edit(t,t.revision)){snack.showSnackbar("Дело уже изменилось. Открой его заново.");return@runAction};editor=false;snack.showSnackbar("Дело сохранено")}finally{savingTask=false}}}})}
