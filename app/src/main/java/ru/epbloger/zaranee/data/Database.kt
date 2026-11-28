@@ -299,7 +299,10 @@ abstract class TaskDao {
             if(t.deleted||t.closed||t.paused||t.strictDeadline||t.flexDays==0||t.counterStep!=null||t.revision!=m.revision||t.due!=m.from.toString())return false
             val original=LocalDate.parse(t.originalDue?:t.due)
             if(m.from<today||m.to<today||m.to>today.plusDays(6)||m.to<original.minusDays(t.flexDays.toLong())||m.to>original.plusDays(t.flexDays.toLong()))return false
-            updates+=t.copy(due=m.to.toString(),originalDue=original.toString(),revision=DataBounds.revision(t.revision))
+            val receipt=MovePolicy.move(moveState(t),m.to)?:return false
+            val updated=withMoveState(t,receipt.after)
+            validateLink(updated)
+            updates+=updated
         }
         updates.forEach{update(it)}
         return true

@@ -13,6 +13,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun PlanningDialog(tasks:List<Task>,today:LocalDate,onClose:()->Unit,onApply:(List<PlannedMove>)->Unit){
     var capacity by rememberSaveable{mutableIntStateOf(60)}
     val active=tasks.filter{!it.deleted&&!it.closed&&!it.paused&&it.due!=null}
@@ -22,7 +23,7 @@ import java.util.Locale
     val fmt=DateTimeFormatter.ofPattern("EEE dd.MM",Locale.forLanguageTag("ru"))
     AlertDialog(onDismissRequest=onClose,title={Text("Распределить нагрузку")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text("Сколько времени есть на дела в день?")
-        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(30,60,120).forEach{m->FilterChip(selected=capacity==m,onClick={capacity=m},label={Text("$m мин")})}}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(30,60,120).forEach{m->FilterChip(selected=capacity==m,onClick={capacity=m},label={Text("$m мин")})}}
         Text("Строгие сроки, дела по счётчику и дела без разрешённого переноса остаются на месте.",style=MaterialTheme.typography.bodySmall)
         for((date,before) in result.before){
             val after=result.after.getValue(date)
