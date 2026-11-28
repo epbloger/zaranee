@@ -1,1 +1,1 @@
-Integration candidate 9: verify explicit Unit signature for SQLite load test, confirmed JUnit initialization failure on all three APIs in candidate 8.
+Integration candidate 10: reinstall tested APK after Gradle cleanup; all 96 instrumentation cases passed candidate 9.
