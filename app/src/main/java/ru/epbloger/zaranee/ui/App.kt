@@ -10,6 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Build
 import ru.epbloger.zaranee.notifications.Reminders
+import ru.epbloger.zaranee.backup.BackupReminderStore
+import ru.epbloger.zaranee.backup.rememberBackupReminder
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -99,6 +101,9 @@ private fun status(t:Task,today:LocalDate):String = when {
         var savingTask by remember{mutableStateOf(false)}
         var moveId by rememberSaveable{mutableStateOf<String?>(null)}
         var today by remember{mutableStateOf(LocalDate.now())}
+        val backupReminder=rememberBackupReminder(context)
+        val hasBackupData=tasks.isNotEmpty()||trash.isNotEmpty()||assets.isNotEmpty()||history.isNotEmpty()
+        LaunchedEffect(today,hasBackupData,backupReminder.firstSeen,backupBusy){if(hasBackupData&&!backupBusy)BackupReminderStore.observeData(context,today)}
         LaunchedEffect(Unit){while(true){today=LocalDate.now();kotlinx.coroutines.delay(60_000)}}
         val assetsById=remember(assets){assets.associateBy{it.id}}
         val tasksById=remember(tasks){tasks.associateBy{it.id}}
@@ -135,6 +140,16 @@ private fun status(t:Task,today:LocalDate):String = when {
                     2->{item{AssetsPanel(assets,tasks,dao,onNewTask={id->newAssetId=id;editId=null;templateId=null;editor=true},onTask={id->editId=id;newAssetId=null;templateId=null;editor=true})}}
                     0->{
                         item{Text("Мои дела",style=MaterialTheme.typography.headlineMedium);Text(today.format(fmt))}
+                        if(backupReminder.due(today,hasBackupData))item{
+                            OutlinedCard{Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                Text("Пора сохранить резервную копию",style=MaterialTheme.typography.titleSmall)
+                                Text("Сохрани дела и историю на случай потери телефона.",style=MaterialTheme.typography.bodySmall)
+                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                    TextButton(onClick={tab=6}){Text("Создать копию")}
+                                    TextButton(onClick={BackupReminderStore.postpone(context,today)}){Text("Через неделю")}
+                                }
+                            }}
+                        }
                         item{val due=searchIndex.dueCount;val done=completedHistory.count{it.completed==today.toString()};Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(16.dp)){Text("Сегодня",style=MaterialTheme.typography.titleMedium);Text("$due требуют внимания · $done выполнено");LinearProgressIndicator(progress={if(due+done==0)0f else done.toFloat()/(due+done)},modifier=Modifier.fillMaxWidth().padding(top=12.dp))}}}
                         item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){FilledTonalButton(onClick={tab=7},modifier=Modifier.weight(1f)){Text("Шаблоны")};FilledTonalButton(onClick={freeTime=true},modifier=Modifier.weight(1f)){Text("Есть время")}}}
                         item{OutlinedButton(onClick={planDialog=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.CalendarMonth,null);Spacer(Modifier.width(8.dp));Text("Распределить дела на неделю")}}
