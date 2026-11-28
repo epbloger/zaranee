@@ -10,6 +10,7 @@ import kotlinx.coroutines.*
 import ru.epbloger.zaranee.data.TaskDao
 import ru.epbloger.zaranee.domain.HistoryCsv
 import ru.epbloger.zaranee.domain.HistoryCsvRow
+import ru.epbloger.zaranee.notifications.Reminders
 import java.time.LocalDate
 
 @Composable internal fun HistoryExport(dao:TaskDao,taskId:String?,hasRows:Boolean){
@@ -18,18 +19,27 @@ import java.time.LocalDate
     var busy by remember{mutableStateOf(false)}
     var confirm by rememberSaveable{mutableStateOf(false)}
     var message by rememberSaveable{mutableStateOf<String?>(null)}
-    val request=rememberDocumentRequest("history-csv:"+(taskId?:"all")+":"+ru.epbloger.zaranee.notifications.Reminders.epoch(context),ActivityResultContracts.CreateDocument("text/csv"),onFailure={message="Не удалось открыть выбор файла."}){uri->
+    val epoch=Reminders.epoch(context)
+    val request=rememberDocumentRequest("history-csv:"+(taskId?:"all")+":"+epoch,ActivityResultContracts.CreateDocument("text/csv"),onFailure={message="Не удалось открыть выбор файла."}){uri->
         if(uri!=null&&!busy){
             busy=true
             scope.launch{
                 try{
-                    val snapshot=dao.exportHistory(taskId)
+                    val snapshot=Reminders.withDataLock{require(Reminders.epoch(context)==epoch);dao.exportHistory(taskId)}
                     val rows=snapshot.completions
                     val names=snapshot.assets.associate{it.id to it.title}
                     withContext(Dispatchers.IO){
-                        requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).bufferedWriter(Charsets.UTF_8).use{writer->
+                        val expected=java.security.MessageDigest.getInstance("SHA-256")
+                        val output=requireNotNull(context.contentResolver.openOutputStream(uri,"wt"))
+                        java.security.DigestOutputStream(output,expected).bufferedWriter(Charsets.UTF_8).use{writer->
                             HistoryCsv.write(writer,rows.asSequence().map{c->HistoryCsvRow(c.title,c.completed,c.scheduled,if(c.skipped)"Пропущено" else "Выполнено",c.category,c.assetId?.let{names[it]},if(c.skipped)null else c.actualMinutes?:c.minutes,c.actualMinutes==null,c.costMinor,c.counterReading,c.note)})
                         }
+                        val actual=java.security.MessageDigest.getInstance("SHA-256")
+                        requireNotNull(context.contentResolver.openInputStream(uri)).use{input->
+                            val buffer=ByteArray(8192)
+                            while(true){val n=input.read(buffer);if(n<0)break;if(n==0){val b=input.read();if(b<0)break;actual.update(b.toByte())}else actual.update(buffer,0,n)}
+                        }
+                        require(java.security.MessageDigest.isEqual(expected.digest(),actual.digest()))
                     }
                     message="История сохранена. CSV можно открыть в Excel."
                 }catch(e:CancellationException){throw e}catch(_:Exception){message="Не удалось сохранить CSV. Проверь свободное место и доступ к файлу."}finally{busy=false}

@@ -22,6 +22,9 @@ fi
 if [[ -d app/build/reports/androidTests/connected ]]; then
   cp -a app/build/reports/androidTests/connected "$out/test-report"
 fi
+if [[ -d app/build/outputs/connected_android_test_additional_output ]]; then
+  cp -a app/build/outputs/connected_android_test_additional_output "$out/additional-test-output"
+fi
 adb logcat -d -t 5000 > "$out/logcat.txt" || true
 if [[ "$status" -ne 0 ]]; then exit "$status"; fi
 # Connected tests can uninstall the tested APK. Reinstall the exact build before launch.

@@ -29,29 +29,26 @@ import java.time.format.DateTimeFormatter
     val candidates=remember(tasks,action,target){tasks.filter{BatchPolicy.eligible(it.batchCandidate(),action,target)}}
     val valid=selected.isNotEmpty()&&remember(selected,candidates,action,target){BatchPolicy.matches(selected.values.toList(),candidates.map{it.batchCandidate()},action,target)}
     AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("Несколько дел")},text={
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        LazyColumn(Modifier.fillMaxWidth().testTag("batch-list"),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            item{FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 FilterChip(selected=action==BatchAction.COMPLETE,enabled=!busy,onClick={if(action!=BatchAction.COMPLETE){action=BatchAction.COMPLETE;selected=emptyMap()}},label={Text("Выполнить")})
                 FilterChip(selected=action==BatchAction.MOVE,enabled=!busy,onClick={if(action!=BatchAction.MOVE){action=BatchAction.MOVE;selected=emptyMap()}},label={Text("Перенести")})
-            }
-            if(action==BatchAction.MOVE)OutlinedButton(enabled=!busy,onClick={picker=true},modifier=Modifier.fillMaxWidth()){Text("Новый срок: "+date.format(DateTimeFormatter.ofPattern("dd.MM.uuuu")))}
-            Text(if(action==BatchAction.COMPLETE)"Отметим выбранные дела выполненными сегодня. Дела со счётчиком или незавершённым чек-листом выполняются отдельно." else "Перенесём ближайшие сроки на выбранную дату. Строгие сроки и дела со счётчиком не изменятся.",style=MaterialTheme.typography.bodySmall)
-            Text("Выбрано: "+selected.size+" из "+BatchPolicy.MAX,style=MaterialTheme.typography.titleSmall)
-            if(candidates.isEmpty())Text("Нет подходящих дел.")
-            else LazyColumn(Modifier.fillMaxWidth().heightIn(max=220.dp)){
-                items(candidates,key={it.id}){t->
+            }}
+            if(action==BatchAction.MOVE)item{OutlinedButton(enabled=!busy,onClick={picker=true},modifier=Modifier.fillMaxWidth()){Text("Новый срок: "+date.format(DateTimeFormatter.ofPattern("dd.MM.uuuu")))}}
+            item{Text(if(action==BatchAction.COMPLETE)"Отметим выбранные дела выполненными сегодня. Дела со счётчиком или незавершённым чек-листом выполняются отдельно." else "Перенесём ближайшие сроки на выбранную дату. Строгие сроки и дела со счётчиком не изменятся.",style=MaterialTheme.typography.bodySmall)}
+            item{Text("Выбрано: "+selected.size+" из "+BatchPolicy.MAX,style=MaterialTheme.typography.titleSmall)}
+            if(candidates.isEmpty())item{Text("Нет подходящих дел.")}
+            else items(candidates,key={it.id}){t->
                     val checked=t.id in selected
                     val enabled=!busy&&(checked||selected.size<BatchPolicy.MAX)
                     Row(Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("batch-row-"+t.id).toggleable(value=checked,enabled=enabled,role=Role.Checkbox,onValueChange={value->selected=if(value)selected+(t.id to BatchRef(t.id,t.revision))else selected-t.id}),verticalAlignment=Alignment.CenterVertically){
                         Checkbox(checked=checked,onCheckedChange=null,enabled=enabled)
                         Column(Modifier.weight(1f).padding(start=8.dp)){Text(t.title);Text(t.due?:"Без срока",style=MaterialTheme.typography.bodySmall)}
                     }
-                }
             }
-            if(selected.isNotEmpty()&&!valid)Text("Некоторые дела изменились. Сбрось выбор и выбери их заново.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-            if(selected.isNotEmpty())TextButton(enabled=!busy,onClick={selected=emptyMap()}){Text("Сбросить выбор")}
-            if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-            else Text("Изменения применятся только после подтверждения.",style=MaterialTheme.typography.bodySmall)
+            if(selected.isNotEmpty()&&!valid)item{Text("Некоторые дела изменились. Сбрось выбор и выбери их заново.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
+            if(selected.isNotEmpty())item{TextButton(enabled=!busy,onClick={selected=emptyMap()}){Text("Сбросить выбор")}}
+            if(busy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
         }
     },confirmButton={Button(enabled=valid&&!busy,modifier=Modifier.testTag("batch-confirm"),onClick={onApply(selected.values.toList(),action,target)}){Text(if(action==BatchAction.COMPLETE)"Выполнить ("+selected.size+")" else "Перенести ("+selected.size+")")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Отмена")}})
     if(picker){

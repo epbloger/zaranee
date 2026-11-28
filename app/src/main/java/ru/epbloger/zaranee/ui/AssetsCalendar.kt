@@ -8,6 +8,8 @@ import ru.epbloger.zaranee.domain.AssetDraft
 import ru.epbloger.zaranee.domain.TaskProgress
 import ru.epbloger.zaranee.domain.CounterForecast
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -58,7 +60,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         Card{Column(Modifier.fillMaxWidth().padding(8.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                 IconButton(enabled=month>YearMonth.of(1900,1),onClick={monthKey=month.minusMonths(1).toString();selected=month.minusMonths(1).atDay(1).toString()}){Icon(Icons.Default.ChevronLeft,"Предыдущий месяц")}
-                Text(title.replaceFirstChar{it.titlecase()},style=MaterialTheme.typography.titleMedium)
+                Text(title.replaceFirstChar{it.titlecase()},modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                 IconButton(enabled=month<YearMonth.of(9999,12),onClick={monthKey=month.plusMonths(1).toString();selected=month.plusMonths(1).atDay(1).toString()}){Icon(Icons.Default.ChevronRight,"Следующий месяц")}
             }
             Row(Modifier.fillMaxWidth()){listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach{day->Box(Modifier.weight(1f),contentAlignment=Alignment.Center){Text(day,style=MaterialTheme.typography.labelSmall)}}}
@@ -72,8 +74,8 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                             val date=month.atDay(day).toString()
                             val count=counts[date]?:0
                             val chosen=selected==date
-                            Surface(onClick={selected=date},modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=MaterialTheme.shapes.small,color=if(chosen)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface){
-                                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){Text(day.toString(),color=if(chosen)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface);if(count>0)Text(count.toString(),style=MaterialTheme.typography.labelSmall,color=if(chosen)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary)}
+                            Surface(onClick={selected=date},modifier=Modifier.weight(1f).heightIn(min=48.dp).semantics{contentDescription=LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru")))+", дел: "+count},shape=MaterialTheme.shapes.small,color=if(chosen)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface){
+                                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){Text(day.toString(),color=if(chosen)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface);if(count>0)Text(if(count>99)"99+" else count.toString(),maxLines=1,style=MaterialTheme.typography.labelSmall,color=if(chosen)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary)}
                             }
                         }
                     }

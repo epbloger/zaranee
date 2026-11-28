@@ -22,15 +22,13 @@ import ru.epbloger.zaranee.domain.TaskSearchIndex
         Text("Категория: "+(selected?:"Все категории"))
     }
     if(open)AlertDialog(onDismissRequest={open=false},title={Text("Категория")},text={
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            if(categories.size>8||query.isNotBlank())OutlinedTextField(query,{query=it.take(100)},label={Text("Поиск категории")},singleLine=true,modifier=Modifier.fillMaxWidth())
-            TextButton(onClick={onSelect(null);open=false},modifier=Modifier.fillMaxWidth().testTag("category-filter-all")){Text("Все категории")}
-            if(visible.isEmpty())Text("Нет подходящих категорий.")
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max=240.dp)){
-                items(visible,key={it}){category->
-                    TextButton(onClick={onSelect(category);open=false},modifier=Modifier.fillMaxWidth()){
-                        Text(if(category==selected)"✓ "+category else category)
-                    }
+        LazyColumn(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(categories.size>8||query.isNotBlank())item{OutlinedTextField(query,{query=it.take(100)},label={Text("Поиск категории")},singleLine=true,modifier=Modifier.fillMaxWidth())}
+            item{TextButton(onClick={onSelect(null);open=false},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("category-filter-all")){Text("Все категории")}}
+            if(visible.isEmpty())item{Text("Нет подходящих категорий.")}
+            items(visible,key={it}){category->
+                TextButton(onClick={onSelect(category);open=false},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                    Text(if(category==selected)"✓ "+category else category)
                 }
             }
         }
