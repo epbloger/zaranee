@@ -59,6 +59,9 @@ class AdaptiveAcceptanceTest {
             val density=LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density,if(large)1.5f else 1f)){ZaraneeApp(db.tasks())}
         }
+        val listBounds=compose.onNodeWithTag("main-list").fetchSemanticsNode().boundsInRoot
+        val addBounds=compose.onNodeWithTag("main-add-task").fetchSemanticsNode().boundsInRoot
+        assertTrue("Primary action must not cover scrollable content",listBounds.bottom<=addBounds.top+1f)
         compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("batch-open"))
         compose.onNodeWithTag("batch-open").assertIsDisplayed().performClick()
         compose.onNodeWithTag("batch-list").performScrollToNode(hasTestTag("batch-row-a"))

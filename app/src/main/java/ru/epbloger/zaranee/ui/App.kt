@@ -171,8 +171,19 @@ private fun status(t:Task,today:LocalDate):String = when {
                 }
             }
         }){
-        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},navigationIcon={IconButton(enabled=!backupBusy,onClick={scope.launch{drawerState.open()}},modifier=Modifier.testTag("main-menu")){Icon(Icons.Default.Menu,"Меню")}},actions={IconButton(enabled=!backupBusy,onClick={reminderDialog=true},modifier=Modifier.testTag("main-reminders")){Icon(Icons.Default.Notifications,"Напоминания")}})},snackbarHost={SnackbarHost(snack)},bottomBar={Column{if(showAds&&(tab==0||tab==3)&&!editor&&deleteId==null&&moveId==null&&skipId==null&&detailsId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&!more&&copyId==null&&!bulkOpen)ru.epbloger.zaranee.ads.ZaraneeAdBanner();NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,enabled=!backupBusy,onClick={tab=i},modifier=Modifier.testTag("main-nav-"+i),icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }}},floatingActionButton={if(tab==0&&!backupBusy)ExtendedFloatingActionButton(modifier=Modifier.testTag("main-add-task").semantics{contentDescription="Добавить дело"},onClick={editId=null;newAssetId=null;templateId=null;editEpoch=Reminders.epoch(context);editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}){inset->
-            LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("main-list"),state=listState,contentPadding=PaddingValues(16.dp,12.dp,16.dp,if(tab==0)100.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Scaffold(topBar={TopAppBar(title={Text("ЗАРАНЕЕ.")},navigationIcon={IconButton(enabled=!backupBusy,onClick={scope.launch{drawerState.open()}},modifier=Modifier.testTag("main-menu")){Icon(Icons.Default.Menu,"Меню")}},actions={IconButton(enabled=!backupBusy,onClick={reminderDialog=true},modifier=Modifier.testTag("main-reminders")){Icon(Icons.Default.Notifications,"Напоминания")}})},bottomBar={Column{
+            // Reserve real layout space for the undo message and primary action. Neither may
+            // intercept touches on list content, even at a large font scale or near the viewport edge.
+            SnackbarHost(snack)
+            if(tab==0&&!backupBusy)Surface(color=MaterialTheme.colorScheme.surface){
+                Button(modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp).heightIn(min=48.dp).testTag("main-add-task").semantics{contentDescription="Добавить дело"},
+                    shape=MaterialTheme.shapes.medium,
+                    onClick={editId=null;newAssetId=null;templateId=null;editEpoch=Reminders.epoch(context);editor=true}){
+                    Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Добавить дело")
+                }
+            }
+            if(showAds&&(tab==0||tab==3)&&!editor&&deleteId==null&&moveId==null&&skipId==null&&detailsId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&!more&&copyId==null&&!bulkOpen)ru.epbloger.zaranee.ads.ZaraneeAdBanner();NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,enabled=!backupBusy,onClick={tab=i},modifier=Modifier.testTag("main-nav-"+i),icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }}}){inset->
+            LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("main-list"),state=listState,contentPadding=PaddingValues(16.dp,12.dp,16.dp,16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if(tab in contextTips)item{ContextHint(tab)}
                 when(tab){
                     10->{item{AboutPanel()}}

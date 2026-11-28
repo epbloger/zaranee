@@ -1,1 +1,1 @@
-Candidate 28: consolidated UX redesign, initial notification permission, drawer, three-stage task editor, deadline cards, legal documents, brand identity and full regression checks.
+Candidate 29: reserve primary-action and snackbar layout space instead of overlaying task list; preserve all Android regression assertions.
