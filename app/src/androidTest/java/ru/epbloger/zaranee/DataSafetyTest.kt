@@ -345,4 +345,19 @@ class DataSafetyTest{
             assertEquals(original,BackupCodec.decode(BackupEncryption.decrypt(BackupEncryption.encrypt(modern,key),key)).normalized())
         }finally{key.fill(' ')}
     }
+
+    @Test fun monthEndRepeatAndBackupPreserveLeapYearDates():Unit=runBlocking{
+        val anchor=LocalDate.of(2024,2,5)
+        val first=LocalDate.of(2024,2,29)
+        val t=task().copy(mode=Mode.MONTH_END.name,anchor=anchor.toString(),due=first.toString(),interval=1,unit=UnitOfTime.MONTH.name)
+        dao.insert(t)
+        val completion=requireNotNull(dao.complete(t.id,0,first))
+        assertEquals("2024-03-31",dao.get(t.id)!!.due)
+        val snapshot=dao.snapshot().normalized()
+        assertEquals(snapshot,BackupCodec.decode(BackupCodec.encode(snapshot)).normalized())
+        assertTrue(dao.undo(completion))
+        assertEquals(first.toString(),dao.get(t.id)!!.due)
+        assertNotNull(dao.skip(t.id,2,first))
+        assertEquals("2024-03-31",dao.get(t.id)!!.due)
+    }
 }

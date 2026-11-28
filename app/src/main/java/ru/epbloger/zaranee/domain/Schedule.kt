@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
-enum class Mode { ONCE, RELATIVE, FIXED, MONTH_DAY, YEARLY, WEEKDAYS, UNSCHEDULED }
+enum class Mode { ONCE, RELATIVE, FIXED, MONTH_DAY, YEARLY, WEEKDAYS, UNSCHEDULED, MONTH_END }
 enum class UnitOfTime { DAY, WEEK, MONTH, YEAR }
 data class Rule(val mode: Mode, val anchor: LocalDate, val interval: Int = 1, val unit: UnitOfTime = UnitOfTime.DAY, val weekdays: Set<Int> = emptySet()) {
     init { require(interval in 1..3650); require(weekdays.all { it in 1..7 }); require(mode != Mode.WEEKDAYS || weekdays.isNotEmpty()) }
@@ -19,6 +19,16 @@ object Schedule {
     /** Earliest fixed occurrence strictly after date; always calculated from original anchor. */
     fun fixedAfter(rule: Rule, date: LocalDate): LocalDate {
         val anchor = rule.anchor
+        if(rule.mode==Mode.MONTH_END){
+            val month=YearMonth.from(anchor)
+            val first=month.atEndOfMonth()
+            if(date<first)return first
+            val elapsed=ChronoUnit.MONTHS.between(month,YearMonth.from(date))
+            var k=elapsed/rule.interval
+            var candidate=month.plusMonths(Math.multiplyExact(k,rule.interval.toLong())).atEndOfMonth()
+            if(candidate<=date){k++;candidate=month.plusMonths(Math.multiplyExact(k,rule.interval.toLong())).atEndOfMonth()}
+            return candidate
+        }
         if (date < anchor) return anchor
         val unit = when(rule.mode) { Mode.MONTH_DAY -> UnitOfTime.MONTH; Mode.YEARLY -> UnitOfTime.YEAR; else -> rule.unit }
         val elapsed = when(unit) {
@@ -35,6 +45,7 @@ object Schedule {
     fun first(rule: Rule): LocalDate? = when(rule.mode) {
         Mode.UNSCHEDULED -> null
         Mode.WEEKDAYS -> weekdayAfter(rule,rule.anchor.minusDays(1))
+        Mode.MONTH_END -> YearMonth.from(rule.anchor).atEndOfMonth()
         else -> rule.anchor
     }
     private fun weekdayAfter(rule: Rule,date: LocalDate): LocalDate {
@@ -44,7 +55,7 @@ object Schedule {
     fun next(rule: Rule, scheduled: LocalDate?, completed: LocalDate): LocalDate? = when(rule.mode) {
         Mode.ONCE,Mode.UNSCHEDULED -> null
         Mode.RELATIVE -> add(completed,rule.interval.toLong(),rule.unit)
-        Mode.FIXED,Mode.MONTH_DAY,Mode.YEARLY -> fixedAfter(rule,maxOf(scheduled ?: completed,completed))
+        Mode.FIXED,Mode.MONTH_DAY,Mode.YEARLY,Mode.MONTH_END -> fixedAfter(rule,maxOf(scheduled ?: completed,completed))
         Mode.WEEKDAYS -> weekdayAfter(rule,maxOf(scheduled ?: completed,completed))
     }
     fun skip(rule: Rule,scheduled: LocalDate): LocalDate? = next(rule,scheduled,scheduled)
