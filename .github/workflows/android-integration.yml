@@ -41,6 +41,12 @@ jobs:
       - name: Compile and run unit tests
         id: compile
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+      - name: Verify committed Room schemas
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- app/schemas
+          test -z "$(git ls-files --others --exclude-standard app/schemas)"
       - name: Verify advertising and privacy
         shell: bash
         run: |
