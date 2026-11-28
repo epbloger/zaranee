@@ -38,10 +38,43 @@ grep -qx 'Success' <(tr -d '\r' < "$out/install.txt")
 adb shell pm path "$package" | tee "$out/package.txt"
 grep -q '^package:' "$out/package.txt"
 stage=launch
+# Fresh emulator state only, after all database/instrumentation tests have completed.
+if (( api >= 33 )); then
+  adb shell pm clear "$package" | tr -d '\r' | grep -qx Success
+fi
 adb shell am force-stop "$package"
 adb shell am start -W -n "$package/.MainActivity" 2>&1 | tee "$out/launch.txt"
 grep -q '^Status: ok' "$out/launch.txt"
 if grep -qiE 'Error:|Exception|Error type' "$out/launch.txt"; then exit 1; fi
+if (( api >= 33 )); then
+  stage=first-notification-permission
+  coords=""
+  for attempt in $(seq 1 12); do
+    if adb shell uiautomator dump /sdcard/zaranee-permission.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/zaranee-permission.xml > "$out/permission-window.xml"; then
+      if coords="$(python3 - "$out/permission-window.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+for node in ET.parse(sys.argv[1]).iter("node"):
+    if node.attrib.get("resource-id","").endswith("/permission_allow_button"):
+        x1,y1,x2,y2=map(int,re.findall(r"\d+",node.attrib["bounds"]))
+        print((x1+x2)//2,(y1+y2)//2)
+        sys.exit(0)
+sys.exit(1)
+PY
+)"; then break; fi
+    fi
+    sleep 1
+  done
+  test -n "$coords"
+  adb exec-out screencap -p > "$out/permission-screen.png"
+  read -r x y <<< "$coords"
+  adb shell input tap "$x" "$y"
+  for attempt in $(seq 1 10); do
+    adb shell dumpsys package "$package" > "$out/notification-permission.txt"
+    if grep -q 'android.permission.POST_NOTIFICATIONS: granted=true' "$out/notification-permission.txt"; then break; fi
+    sleep 1
+  done
+  grep -q 'android.permission.POST_NOTIFICATIONS: granted=true' "$out/notification-permission.txt"
+fi
 stage=stability
 adb shell pidof "$package" | tr -d '\r' > "$out/pid.txt"
 test -s "$out/pid.txt"

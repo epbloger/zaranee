@@ -1,7 +1,5 @@
 package ru.epbloger.zaranee.ui
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,30 +35,17 @@ internal fun contextTipKeys()=tips.keys
     val tipsPrefs=remember{context.getSharedPreferences("context_tips",0)}
     var theme by remember{mutableStateOf(prefs.getString("theme","system"))}
     var hideTips by remember{mutableStateOf(tipsPrefs.getBoolean("hide_all",false))}
-    var legal by remember{mutableStateOf(false)}
-    var error by remember{mutableStateOf(false)}
-    fun open(url:String){if(runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}.isFailure)error=true}
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Настройки",style=MaterialTheme.typography.headlineMedium)
         Text("Внешний вид",style=MaterialTheme.typography.titleLarge)
         FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("system" to "Системная","light" to "Светлая","dark" to "Тёмная").forEach{(key,label)->FilterChip(selected=theme==key,onClick={theme=key;prefs.edit().putString("theme",key).apply()},label={Text(label)})}}
         HorizontalDivider()
         Text("Управление",style=MaterialTheme.typography.titleLarge)
-        OutlinedButton(onClick=onReminders,modifier=Modifier.fillMaxWidth()){Text("Напоминания")}
-        OutlinedButton(onClick=onBackup,modifier=Modifier.fillMaxWidth()){Text("Резервные копии")}
-        OutlinedButton(onClick=onLock,modifier=Modifier.fillMaxWidth()){Text("PIN и биометрия")}
-        OutlinedButton(onClick=onTutorial,modifier=Modifier.fillMaxWidth()){Text("Повторить обучение")}
+        OutlinedButton(onClick=onReminders,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Напоминания")}
+        OutlinedButton(onClick=onBackup,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Резервные копии")}
+        OutlinedButton(onClick=onLock,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("PIN и биометрия")}
+        OutlinedButton(onClick=onTutorial,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Повторить обучение")}
         Row(verticalAlignment=Alignment.CenterVertically){Text("Скрыть подсказки",Modifier.weight(1f));Switch(checked=hideTips,onCheckedChange={hideTips=it;tipsPrefs.edit().putBoolean("hide_all",it).apply()})}
         TextButton(onClick={tipsPrefs.edit().clear().apply();hideTips=false}){Text("Показать подсказки заново")}
-        HorizontalDivider()
-        Text("О приложении",style=MaterialTheme.typography.titleLarge)
-        Text("ЗАРАНЕЕ. — дела и напоминания\nВерсия 1.0.0")
-        TextButton(onClick={legal=true}){Text("Конфиденциальность")}
-        TextButton(onClick={open("https://github.com/epbloger/zaranee/issues")}){Text("Сообщить о проблеме")}
-        Text("Другие приложения разработчика",style=MaterialTheme.typography.titleMedium)
-        TextButton(onClick={open("https://www.rustore.ru/catalog/app/ru.epbloger.zaberi")}){Text("ЗАБЕРИ. — учёт покупок")}
-        TextButton(onClick={open("https://www.rustore.ru/catalog/app/ru.epbloger.trachu")}){Text("ТРАЧУ. — учёт финансов")}
     }
-    if(legal)AlertDialog(onDismissRequest={legal=false},title={Text("Конфиденциальность")},text={Text("Дела, история, вещи и вложения сохраняются локально. Приложение не требует регистрации. Экспорт выполняется по твоему действию. При голосовом вводе речь обрабатывает выбранная служба телефона, которая может использовать интернет. Рекламный SDK Яндекса использует сеть и технические данные для показа рекламы; персонализация и отслеживание местоположения отключены. PIN защищает интерфейс, а не шифрует базу. Не публикуй резервные копии с личными сведениями.")},confirmButton={TextButton(onClick={legal=false}){Text("Закрыть")}})
-    if(error)AlertDialog(onDismissRequest={error=false},title={Text("Не удалось открыть ссылку")},text={Text("Проверь браузер и подключение к интернету.")},confirmButton={TextButton(onClick={error=false}){Text("Понятно")}})
 }

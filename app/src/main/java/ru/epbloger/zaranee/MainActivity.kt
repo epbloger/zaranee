@@ -1,6 +1,10 @@
 package ru.epbloger.zaranee
 
 import android.app.Application
+import android.Manifest
+import android.os.Build
+import android.content.pm.PackageManager
+import androidx.core.app.ActivityCompat
 import android.content.Intent
 import android.speech.RecognizerIntent
 import android.widget.Toast
@@ -28,6 +32,27 @@ import ru.epbloger.zaranee.security.PinScreen
 class MainActivity : FragmentActivity() {
     private var unlocked by mutableStateOf(false)
     private var pendingText by mutableStateOf<String?>(null)
+    private var notificationVersion by mutableIntStateOf(0)
+    private val notificationPrefs get()=getSharedPreferences("notification_onboarding",MODE_PRIVATE)
+    private val notificationPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){
+        notificationVersion++
+        Reminders.schedule(this)
+    }
+    private fun requestInitialNotifications(){
+        if(Build.VERSION.SDK_INT>=33&&unlocked&&!notificationPrefs.getBoolean("requested",false)&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+            launchNotificationPermission()
+        }
+    }
+    private fun launchNotificationPermission(){
+        if(notificationPrefs.edit().putBoolean("requested",true).commit()){
+            if(runCatching{notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)}.isFailure)notificationPrefs.edit().remove("requested").apply()
+        }
+    }
+    private fun requestNotificationAccess(){
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&(!notificationPrefs.getBoolean("requested",false)||ActivityCompat.shouldShowRequestPermissionRationale(this,Manifest.permission.POST_NOTIFICATIONS))){
+            launchNotificationPermission()
+        }else Reminders.openSettings(this)
+    }
     private val voiceInput=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
         if(result.resultCode==RESULT_OK)acceptText(result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull())
     }
@@ -60,8 +85,8 @@ class MainActivity : FragmentActivity() {
             val holder=rememberSaveableStateHolder()
             val gateway=rememberDocumentGateway()
             CompositionLocalProvider(LocalDocumentGateway provides gateway){
-                if(unlocked)holder.SaveableStateProvider("main"){ZaraneeApp(db.tasks(),onLockChanged={updateProtection()},onDataChanged={Reminders.refresh(this)},showAds=true,incomingText=pendingText,onIncomingConsumed={pendingText=null},onVoice={launchVoice()})}
-                else ZaraneeTheme{PinScreen(this,onUnlock={unlocked=true})}
+                if(unlocked)holder.SaveableStateProvider("main"){ZaraneeApp(db.tasks(),onLockChanged={updateProtection()},onDataChanged={Reminders.refresh(this)},showAds=true,incomingText=pendingText,onIncomingConsumed={pendingText=null},onVoice={launchVoice()},onNotificationAccessRequest={requestNotificationAccess()},notificationPermissionVersion=notificationVersion)}
+                else ZaraneeTheme{PinScreen(this,onUnlock={unlocked=true;requestInitialNotifications()})}
             }
         }
     }
@@ -73,6 +98,7 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         Reminders.schedule(this)
     }
+    override fun onPostResume(){super.onPostResume();requestInitialNotifications();notificationVersion++}
     override fun onStop(){
         super.onStop()
         if(!isChangingConfigurations&&LockStore.enabled(this))unlocked=false

@@ -42,6 +42,7 @@ class UserFlowTest{
         compose.onNodeWithText("Создай первое дело").assertIsDisplayed()
         clickAdd("tutorial-add-task")
         compose.onNodeWithTag("task-title").performTextInput("Тренировочное дело")
+        compose.onNodeWithTag("task-next").assertIsEnabled().performClick()
         compose.onNodeWithTag("task-save").performClick()
         compose.onNodeWithTag("task-done").performClick()
         compose.onNodeWithText("Начать").performClick()
@@ -55,6 +56,7 @@ class UserFlowTest{
         compose.onNodeWithText("Мои дела").assertIsDisplayed()
         clickAdd("main-add-task")
         compose.onNodeWithTag("task-title").performTextInput("Проверить фильтр")
+        compose.onNodeWithTag("task-next").assertIsEnabled().performClick()
         compose.onNodeWithTag("task-save").performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
         compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("task-done"))
@@ -84,6 +86,7 @@ class UserFlowTest{
         compose.onNodeWithText("Далее").performClick()
         clickAdd("tutorial-add-task")
         compose.onNodeWithTag("task-title").performTextInput("Тренировочное дело")
+        compose.onNodeWithTag("task-next").assertIsEnabled().performClick()
         compose.onNodeWithTag("task-save").performClick()
         compose.onNodeWithTag("task-done").performClick()
         compose.onNodeWithTag("tutorial-list").performScrollToNode(hasTestTag("tutorial-more"))
@@ -119,12 +122,13 @@ class UserFlowTest{
         compose.onNodeWithText("Пропустить").performClick()
         clickAdd("main-add-task")
         compose.onNodeWithTag("task-title").performTextInput("Проверка наблюдателей")
+        compose.onNodeWithTag("task-next").assertIsEnabled().performClick()
         compose.onNodeWithTag("task-save").performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
         compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("task-done"))
         compose.onNodeWithTag("task-done").performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==1}}
-        compose.onNodeWithContentDescription("Ещё").performClick()
+        compose.onNodeWithContentDescription("Меню").performClick()
         compose.onNodeWithText("Корзина").performClick()
         compose.waitForIdle()
         assertEquals(1,runBlocking{db.tasks().snapshot().completions.size})
@@ -133,11 +137,11 @@ class UserFlowTest{
     @Test fun quickPresetCreatesDailyTaskWithoutOpeningAdvancedSettings(){
         compose.onNodeWithText("Пропустить").performClick()
         clickAdd("main-add-task")
+        compose.onNodeWithTag("task-title").performTextInput("Полить цветы")
+        compose.onNodeWithTag("task-next").assertIsEnabled().performClick()
         compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-preset-daily"))
         compose.onNodeWithTag("task-preset-daily").assertIsDisplayed().performClick()
         compose.onNodeWithTag("task-preset-daily").assertIsSelected()
-        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-title"))
-        compose.onNodeWithTag("task-title").performTextInput("Полить цветы")
         compose.onNodeWithTag("task-save").assertIsEnabled().performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
         val task=runBlocking{db.tasks().snapshot().tasks.single()}
@@ -167,13 +171,14 @@ class UserFlowTest{
         compose.onNodeWithText("Пропустить").performClick()
         clickAdd("main-add-task")
         compose.onNodeWithTag("task-title").performTextInput("Проверить насос")
+        compose.onNodeWithTag("task-next").assertIsEnabled().performClick()
         compose.onNodeWithTag("task-save").performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
         val original=runBlocking{db.tasks().snapshot().tasks.single()}
         compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("task-done"))
         compose.onNodeWithTag("task-done").performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==1}}
-        compose.onNodeWithContentDescription("Ещё").performClick()
+        compose.onNodeWithContentDescription("Меню").performClick()
         compose.onNodeWithText("История").performClick()
         compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("history-undo"))
         compose.onNodeWithTag("history-undo").assertIsDisplayed().performClick()
@@ -186,6 +191,7 @@ class UserFlowTest{
         compose.onNodeWithText("Пропустить").performClick()
         clickAdd("main-add-task")
         compose.onNodeWithTag("task-title").performTextInput("Проверить пылесос")
+        compose.onNodeWithTag("task-next").assertIsEnabled().performClick()
         compose.onNodeWithTag("task-save").performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
         val original=runBlocking{db.tasks().snapshot().tasks.single()}
@@ -208,6 +214,7 @@ class UserFlowTest{
         compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-apply-suggestion"))
         compose.onNodeWithTag("task-apply-suggestion").performClick()
         compose.onNodeWithTag("task-title").assertTextContains("Полить цветы")
+        compose.onNodeWithTag("task-next").assertIsEnabled().performClick()
         compose.onNodeWithTag("task-save").assertIsEnabled().performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
         val task=runBlocking{db.tasks().snapshot().tasks.single()}
@@ -221,6 +228,7 @@ class UserFlowTest{
         compose.onNodeWithText("Пропустить").performClick()
         clickAdd("main-add-task")
         compose.onNodeWithTag("task-title").performTextInput("Важное дело")
+        compose.onNodeWithTag("task-next").assertIsEnabled().performClick()
         compose.onNodeWithTag("task-save").performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
         val before=runBlocking{db.tasks().snapshot().normalized()}
@@ -269,6 +277,7 @@ class UserFlowTest{
         compose.onNodeWithTag("task-category-select").performClick()
         compose.onNodeWithTag("category-editor-query").performTextInput("Мастерская")
         compose.onNodeWithText("Выбрать название").performClick()
+        compose.onNodeWithTag("task-next").assertIsEnabled().performClick()
         compose.onNodeWithTag("task-save").performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==2}}
         assertEquals(setOf("Мастерская"),runBlocking{db.tasks().snapshot().tasks.map{it.category}.toSet()})
@@ -284,6 +293,7 @@ class UserFlowTest{
         compose.onNodeWithTag("task-title").assertTextContains("Заменить фильтр каждые 30 дней")
         assertTrue(runBlocking{db.tasks().snapshot().tasks.isEmpty()})
         compose.onNodeWithTag("task-apply-suggestion").performClick()
+        compose.onNodeWithTag("task-next").assertIsEnabled().performClick()
         compose.onNodeWithTag("task-save").assertIsEnabled().performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
         val task=runBlocking{db.tasks().snapshot().tasks.single()}
@@ -291,6 +301,61 @@ class UserFlowTest{
         assertEquals(30,task.interval)
         assertEquals("DAY",task.unit)
         assertTrue(runBlocking{db.tasks().snapshot().completions.isEmpty()})
+    }
+
+    @Test fun stagedEditorRetainsDraftAndOnlySavesAfterConfirmation(){
+        compose.onNodeWithText("Пропустить").performClick()
+        clickAdd("main-add-task")
+        compose.onNodeWithTag("task-next").assertIsNotEnabled()
+        compose.onNodeWithTag("task-title").performTextInput("Проверка этапов")
+        compose.onNodeWithTag("task-next").performClick()
+        compose.onNodeWithTag("task-step-1").assertIsDisplayed()
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-preset-daily"))
+        compose.onNodeWithTag("task-preset-daily").performClick()
+        compose.onNodeWithTag("task-details").performClick()
+        compose.onNodeWithTag("task-step-2").assertIsDisplayed()
+        compose.onNodeWithTag("task-back").performClick()
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-preset-daily"))
+        compose.onNodeWithTag("task-preset-daily").assertIsSelected()
+        compose.onNodeWithTag("task-back").performClick()
+        compose.onNodeWithTag("task-title").assertTextContains("Проверка этапов")
+        assertTrue(runBlocking{db.tasks().snapshot().tasks.isEmpty()})
+        compose.onNodeWithTag("task-next").performClick()
+        compose.onNodeWithTag("task-save").performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
+        assertEquals(1,runBlocking{db.tasks().snapshot().tasks.single().interval})
+    }
+
+    @Test fun aboutIsSeparateAndLegalDocumentsAreAvailableOffline(){
+        compose.onNodeWithText("Пропустить").performClick()
+        compose.onNodeWithTag("main-menu").performClick()
+        compose.onNodeWithTag("side-menu").performScrollToNode(hasTestTag("drawer-10"))
+        compose.onNodeWithTag("drawer-10").performClick()
+        compose.onNodeWithTag("about-page").assertIsDisplayed()
+        for(id in listOf("privacy","terms","ads","developer")){
+            compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("legal-"+id))
+            compose.onNodeWithTag("legal-"+id).performClick()
+            compose.onNodeWithTag("legal-document").assertIsDisplayed()
+            compose.onNodeWithText("Закрыть").performClick()
+        }
+        assertTrue(runBlocking{db.tasks().snapshot().tasks.isEmpty()})
+    }
+
+    @Test fun deadlinesAreVisibleAndUpcomingFilterDoesNotChangeData(){
+        compose.onNodeWithText("Пропустить").performClick()
+        val today=java.time.LocalDate.now()
+        val first=ru.epbloger.zaranee.data.Task(id="soon",title="Замена фильтра",mode="ONCE",anchor=today.plusDays(3).toString(),interval=1,unit="DAY",due=today.plusDays(3).toString())
+        val late=first.copy(id="late",title="Просроченное дело",anchor=today.minusDays(2).toString(),due=today.minusDays(2).toString())
+        runBlocking{db.tasks().insertMany(listOf(first,late))}
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("deadline-late"))
+        compose.onNodeWithTag("deadline-late").assertIsDisplayed().assertTextContains("Просрочено на 2 дня")
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("deadline-soon"))
+        compose.onNodeWithTag("deadline-soon").assertIsDisplayed().assertTextContains("Осталось 3 дня")
+        compose.onNodeWithTag("main-list").performScrollToNode(hasText("Скоро",substring=false))
+        compose.onNodeWithText("Скоро",substring=false).performClick()
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("deadline-soon"))
+        compose.onNodeWithTag("deadline-late").assertDoesNotExist()
+        assertEquals(setOf(first,late),runBlocking{db.tasks().snapshot().tasks.toSet()})
     }
 
 }

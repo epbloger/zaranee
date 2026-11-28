@@ -14,24 +14,24 @@ import android.content.SharedPreferences
 
 private fun c(value:Long)=Color(value)
 private val Light=lightColorScheme(
-    primary=c(0xFF506F97),onPrimary=Color.White,primaryContainer=c(0xFFD8E4F3),onPrimaryContainer=c(0xFF304F78),
-    secondary=c(0xFF536579),onSecondary=Color.White,secondaryContainer=c(0xFFDCE5EF),onSecondaryContainer=c(0xFF304B66),
+    primary=c(0xFF126D69),onPrimary=Color.White,primaryContainer=c(0xFFC9EEE6),onPrimaryContainer=c(0xFF064D49),
+    secondary=c(0xFF526862),onSecondary=Color.White,secondaryContainer=c(0xFFDCEBE6),onSecondaryContainer=c(0xFF294B43),
     tertiary=c(0xFF795A2A),onTertiary=Color.White,tertiaryContainer=c(0xFFF5E2BF),onTertiaryContainer=c(0xFF785014),
-    background=c(0xFFF5F4F0),onBackground=c(0xFF303842),surface=Color.White,onSurface=c(0xFF303842),
-    surfaceVariant=c(0xFFE8E8E5),onSurfaceVariant=c(0xFF485360),outline=c(0xFF6D7987),outlineVariant=c(0xFFC3CBD5),
+    background=c(0xFFF4F7F5),onBackground=c(0xFF233832),surface=Color.White,onSurface=c(0xFF233832),
+    surfaceVariant=c(0xFFE2EAE6),onSurfaceVariant=c(0xFF41564E),outline=c(0xFF697E75),outlineVariant=c(0xFFBDCDC5),
     error=c(0xFF962E2E),onError=Color.White,errorContainer=c(0xFFF3D6D6),onErrorContainer=c(0xFF962E2E),
-    inverseSurface=c(0xFF303842),inverseOnSurface=c(0xFFF5F4F0),inversePrimary=c(0xFFA9C4E6),
-    surfaceContainerLowest=Color.White,surfaceContainerLow=c(0xFFF9F8F5),surfaceContainer=c(0xFFF0F1F0),surfaceContainerHigh=c(0xFFE7E9EA),surfaceContainerHighest=c(0xFFDDE1E5),surfaceTint=c(0xFF506F97)
+    inverseSurface=c(0xFF233832),inverseOnSurface=c(0xFFF4F7F5),inversePrimary=c(0xFF8CDDD0),
+    surfaceContainerLowest=Color.White,surfaceContainerLow=c(0xFFF8FBF9),surfaceContainer=c(0xFFEDF3EF),surfaceContainerHigh=c(0xFFE3ECE6),surfaceContainerHighest=c(0xFFD7E4DC),surfaceTint=c(0xFF126D69)
 )
 private val Dark=darkColorScheme(
-    primary=c(0xFFA9C4E6),onPrimary=c(0xFF20334D),primaryContainer=c(0xFF354B68),onPrimaryContainer=c(0xFFE0EBFA),
-    secondary=c(0xFFBDCDE0),onSecondary=c(0xFF263A51),secondaryContainer=c(0xFF354B68),onSecondaryContainer=c(0xFFE0EBFA),
+    primary=c(0xFF8CDDD0),onPrimary=c(0xFF043B36),primaryContainer=c(0xFF164E47),onPrimaryContainer=c(0xFFD4FFF3),
+    secondary=c(0xFFB7D3C8),onSecondary=c(0xFF25473C),secondaryContainer=c(0xFF164E47),onSecondaryContainer=c(0xFFD4FFF3),
     tertiary=c(0xFFEBCB92),onTertiary=c(0xFF4E370F),tertiaryContainer=c(0xFF584321),onTertiaryContainer=c(0xFFFFE7B7),
-    background=c(0xFF1B2027),onBackground=c(0xFFE7EDF5),surface=c(0xFF282F38),onSurface=c(0xFFE7EDF5),
-    surfaceVariant=c(0xFF36414E),onSurfaceVariant=c(0xFFCED9E6),outline=c(0xFFA3B2C4),outlineVariant=c(0xFF495767),
+    background=c(0xFF14231F),onBackground=c(0xFFE2F1E9),surface=c(0xFF20322C),onSurface=c(0xFFE2F1E9),
+    surfaceVariant=c(0xFF30463D),onSurfaceVariant=c(0xFFC4D8CC),outline=c(0xFF9FB6A9),outlineVariant=c(0xFF435D50),
     error=c(0xFFFFB3B3),onError=c(0xFF641919),errorContainer=c(0xFF632B2B),onErrorContainer=c(0xFFFFDADA),
-    inverseSurface=c(0xFFE7EDF5),inverseOnSurface=c(0xFF282F38),inversePrimary=c(0xFF506F97),
-    surfaceContainerLowest=c(0xFF151A20),surfaceContainerLow=c(0xFF20262D),surfaceContainer=c(0xFF282F38),surfaceContainerHigh=c(0xFF303944),surfaceContainerHighest=c(0xFF3A4552),surfaceTint=c(0xFFA9C4E6)
+    inverseSurface=c(0xFFE2F1E9),inverseOnSurface=c(0xFF20322C),inversePrimary=c(0xFF126D69),
+    surfaceContainerLowest=c(0xFF0E1C17),surfaceContainerLow=c(0xFF1A2B24),surfaceContainer=c(0xFF20322C),surfaceContainerHigh=c(0xFF293D33),surfaceContainerHighest=c(0xFF354A3E),surfaceTint=c(0xFF8CDDD0)
 )
 private val Type=Typography(
     headlineLarge=TextStyle(fontWeight=FontWeight.Bold,fontSize=30.sp,lineHeight=37.sp),

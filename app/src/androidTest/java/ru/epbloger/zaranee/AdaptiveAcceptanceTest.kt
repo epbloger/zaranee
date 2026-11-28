@@ -76,8 +76,12 @@ class AdaptiveAcceptanceTest {
         compose.onNodeWithTag("task-category-select").assertIsDisplayed().performClick()
         compose.onNodeWithTag("category-editor-list").performScrollToNode(hasText("Дом"))
         compose.onNodeWithText("Дом",substring=false).assertIsDisplayed().performClick()
+        capture("large-dark-editor-name")
+        compose.onNodeWithTag("task-next").assertIsDisplayed().assertIsEnabled().performClick()
         compose.onNodeWithTag("task-save").assertIsDisplayed().assertIsEnabled()
         capture("large-dark-editor")
+        compose.onNodeWithTag("task-details").performClick()
+        capture("large-dark-editor-details")
         compose.onNodeWithTag("task-save").performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==3}}
         assertEquals("Дом",runBlocking{db.tasks().snapshot().tasks.single{it.title=="Тест крупного шрифта"}.category})
