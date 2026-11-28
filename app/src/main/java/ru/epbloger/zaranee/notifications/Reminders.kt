@@ -15,6 +15,7 @@ import java.time.Instant
 import java.time.ZoneId
 import ru.epbloger.zaranee.domain.ReminderPolicy
 import ru.epbloger.zaranee.domain.AlarmTiming
+import ru.epbloger.zaranee.domain.VacationPolicy
 import ru.epbloger.zaranee.domain.ReminderStages
 import ru.epbloger.zaranee.domain.NotificationAccess
 import ru.epbloger.zaranee.domain.NotificationState
@@ -38,6 +39,14 @@ object Reminders {
     private val dailyLock=Mutex()
     private fun prefs(c:Context)=c.getSharedPreferences("reminders",Context.MODE_PRIVATE)
     fun enabled(c:Context)=prefs(c).getBoolean("enabled",true)
+    fun vacationUntil(c:Context):LocalDate?=prefs(c).getString("vacation_until",null)?.let{runCatching{LocalDate.parse(it)}.getOrNull()}
+    suspend fun setVacationUntil(c:Context,until:LocalDate?)=deliveryLock.withLock{dailyLock.withLock{
+        require(until==null||until>=LocalDate.now())
+        val edit=prefs(c).edit()
+        if(until==null)edit.remove("vacation_until") else edit.putString("vacation_until",until.toString())
+        require(edit.commit())
+        schedule(c)
+    }}
     fun dailyMinute(c:Context)=prefs(c).getInt("daily_minute",540).takeIf{it in 0..1439}?:540
     suspend fun setDailyMinute(c:Context,minute:Int)=dailyLock.withLock{
         require(minute in 0..1439)
@@ -117,7 +126,8 @@ object Reminders {
         val manager=c.getSystemService(NotificationManager::class.java)
         val sent=prefs(c).getString("last",null)==today
         val active=manager.activeNotifications.firstOrNull{it.id==ID&&it.tag==null}
-        val tasks=DatabaseHolder.get(c.applicationContext as Application).tasks().dueTasks(today)
+        val vacation=vacationUntil(c)
+        val tasks=DatabaseHolder.get(c.applicationContext as Application).tasks().dueTasks(today).filter{VacationPolicy.allows(vacation,now.toLocalDate(),it.strictDeadline,it.priority)}
         if(tasks.isEmpty()){manager.cancel(ID);return@withLock}
         if(sent&&active==null)return@withLock
         val private=hideDetails(c)
@@ -135,15 +145,18 @@ object Reminders {
         val manager=c.getSystemService(NotificationManager::class.java)
         val p=prefs(c)
         val dao=DatabaseHolder.get(c.applicationContext as Application).tasks()
-        val tasks=dao.individualReminderTasks()
+        val allTasks=dao.individualReminderTasks()
         val now=Instant.now()
         val zone=ZoneId.systemDefault()
+        val vacation=vacationUntil(c)
+        val tasks=allTasks.filter{VacationPolicy.allows(vacation,now.atZone(zone).toLocalDate(),it.strictDeadline,it.priority)}
         val keys=tasks.associateBy{it.id}
+        val allKeys=allTasks.map{it.id}.toSet()
         val permitted=access(c).personalAllowed
         val visible=manager.activeNotifications.filter{it.id==PERSONAL_ID}.associateBy{it.tag}
         for((tag,_) in visible){if(tag !in keys||!permitted)manager.cancel(tag,PERSONAL_ID)}
         for(key in p.all.keys.filter{it.startsWith("sent:")||it.startsWith("snooze:")}){
-            if(key.substringAfter(':') !in keys)p.edit().remove(key).apply()
+            if(key.substringAfter(':') !in allKeys)p.edit().remove(key).apply()
         }
         if(!permitted){schedulePersonal(c,null);return@withLock}
         var next:Instant?=null

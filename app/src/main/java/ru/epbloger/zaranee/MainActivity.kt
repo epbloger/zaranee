@@ -1,6 +1,11 @@
 package ru.epbloger.zaranee
 
 import android.app.Application
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import ru.epbloger.zaranee.domain.SharedTaskInput
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -21,9 +26,32 @@ import ru.epbloger.zaranee.security.PinScreen
 
 class MainActivity : FragmentActivity() {
     private var unlocked by mutableStateOf(false)
+    private var pendingText by mutableStateOf<String?>(null)
+    private val voiceInput=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
+        if(result.resultCode==RESULT_OK)acceptText(result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull())
+    }
+    private fun acceptText(value:CharSequence?){
+        val text=SharedTaskInput.bounded(value)?:return
+        if(pendingText!=null){Toast.makeText(this,"Сначала открой уже полученное дело",Toast.LENGTH_SHORT).show();return}
+        pendingText=text
+    }
+    private fun acceptShare(intent:Intent?){
+        if(intent?.action==Intent.ACTION_SEND&&intent.type?.startsWith("text/")==true){
+            val value=runCatching{intent.getCharSequenceExtra(Intent.EXTRA_TEXT)}.getOrNull()
+            acceptText(value)
+        }
+    }
+    private fun launchVoice(){
+        val request=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PROMPT,"Назови дело")
+        try{voiceInput.launch(request)}catch(_:Exception){Toast.makeText(this,"Распознавание речи недоступно. Можно использовать микрофон клавиатуры.",Toast.LENGTH_LONG).show()}
+    }
+    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);acceptShare(intent)}
+    override fun onSaveInstanceState(outState:Bundle){outState.putString("pending_task_text",pendingText);super.onSaveInstanceState(outState)}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if(savedInstanceState==null)acceptShare(intent) else pendingText=savedInstanceState.getString("pending_task_text")
+        setIntent(Intent(this,MainActivity::class.java))
         unlocked=!LockStore.enabled(this)
         updateProtection()
         val db=DatabaseHolder.get(application)
@@ -31,7 +59,7 @@ class MainActivity : FragmentActivity() {
             val holder=rememberSaveableStateHolder()
             val gateway=rememberDocumentGateway()
             CompositionLocalProvider(LocalDocumentGateway provides gateway){
-                if(unlocked)holder.SaveableStateProvider("main"){ZaraneeApp(db.tasks(),onLockChanged={updateProtection()},onDataChanged={Reminders.refresh(this)},showAds=true)}
+                if(unlocked)holder.SaveableStateProvider("main"){ZaraneeApp(db.tasks(),onLockChanged={updateProtection()},onDataChanged={Reminders.refresh(this)},showAds=true,incomingText=pendingText,onIncomingConsumed={pendingText=null},onVoice={launchVoice()})}
                 else ZaraneeTheme{PinScreen(this,onUnlock={unlocked=true})}
             }
         }

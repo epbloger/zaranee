@@ -29,11 +29,20 @@ internal object TemplateCatalog{
     var limit by rememberSaveable{mutableIntStateOf(24)}
     var picked by rememberSaveable{mutableStateOf("")}
     var confirm by rememberSaveable{mutableStateOf(false)}
+    var seasonalOpen by rememberSaveable{mutableStateOf(false)}
+    val seasonal=remember(templates,LocalDate.now().monthValue){val ids=SeasonalIdeas.ids(LocalDate.now().monthValue);templates.filter{it.id in ids}}
     val selected=picked.split(",").filter{it.isNotBlank()}.toSet()
     val filtered=templates.filter{(category=="Все"||it.category==category)&&it.title.lowercase().replace('ё','е').contains(query.lowercase().replace('ё','е'))}
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Шаблоны",style=MaterialTheme.typography.headlineMedium)
         Text("${templates.size} готовых идей. Сроки можно изменить перед сохранением.")
+        if(seasonal.isNotEmpty()){
+            TextButton(onClick={seasonalOpen=!seasonalOpen},modifier=Modifier.fillMaxWidth()){Text(if(seasonalOpen)"Скрыть идеи на сезон" else "Идеи на сезон")}
+            if(seasonalOpen){
+                Text("Подойдут не всем: проверь местный климат и свои вещи.",style=MaterialTheme.typography.bodySmall)
+                seasonal.forEach{idea->OutlinedButton(onClick={onPick(idea)},modifier=Modifier.fillMaxWidth()){Text(idea.title)}}
+            }
+        }
         OutlinedTextField(query,{query=it.take(200);limit=24},label={Text("Найти шаблон")},singleLine=true,modifier=Modifier.fillMaxWidth())
         FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){(listOf("Все")+templates.map{it.category}.distinct()).forEach{c->FilterChip(selected=category==c,onClick={category=c;limit=24},label={Text(c)})}}
         if(selected.isNotEmpty())Button(onClick={confirm=true},modifier=Modifier.fillMaxWidth()){Text("Добавить выбранные · ${selected.size}")}
