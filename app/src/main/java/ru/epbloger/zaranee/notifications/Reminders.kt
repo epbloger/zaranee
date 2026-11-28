@@ -15,6 +15,8 @@ import java.time.LocalDateTime
 import java.time.Instant
 import java.time.ZoneId
 import ru.epbloger.zaranee.domain.ReminderPolicy
+import ru.epbloger.zaranee.domain.NotificationAccess
+import ru.epbloger.zaranee.domain.NotificationState
 import ru.epbloger.zaranee.security.LockStore
 import ru.epbloger.zaranee.widgets.WidgetController
 import kotlinx.coroutines.*
@@ -45,12 +47,18 @@ object Reminders {
     suspend fun guardedAction(c:Context,expectedEpoch:Long,block:suspend ()->Unit)=deliveryLock.withLock{if(epoch(c)==expectedEpoch&&!LockStore.enabled(c))block()}
     suspend fun setHideDetails(c:Context,value:Boolean){changeProtection(c){prefs(c).edit().putBoolean("private",value).commit()}}
     fun refresh(c:Context){WorkManager.getInstance(c.applicationContext).enqueueUniqueWork("reminder-refresh",ExistingWorkPolicy.REPLACE,OneTimeWorkRequestBuilder<ReminderWorker>().build())}
-    fun allowed(c:Context):Boolean {
+    fun access(c:Context):NotificationAccess {
         val manager=c.getSystemService(NotificationManager::class.java)
-        return (Build.VERSION.SDK_INT<33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) &&
-            NotificationManagerCompat.from(c).areNotificationsEnabled() &&
-            manager.getNotificationChannel(CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE
+        val enabled=(Build.VERSION.SDK_INT<33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) &&
+            NotificationManagerCompat.from(c).areNotificationsEnabled()
+        fun state(channel:String)=when(manager.getNotificationChannel(channel)?.importance){
+            null->NotificationState.NOT_READY
+            NotificationManager.IMPORTANCE_NONE->NotificationState.BLOCKED
+            else->NotificationState.ENABLED
+        }
+        return NotificationAccess(enabled,state(CHANNEL),state(PERSONAL))
     }
+    fun allowed(c:Context):Boolean=access(c).dailyAllowed
     private fun alarm(c:Context)=PendingIntent.getBroadcast(c,ID,Intent(c,DailyReceiver::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     fun schedule(c:Context) {
         val nm=c.getSystemService(NotificationManager::class.java)
@@ -67,15 +75,16 @@ object Reminders {
     }
     suspend fun setEnabled(c:Context,value:Boolean)=dailyLock.withLock{prefs(c).edit().putBoolean("enabled",value).apply();schedule(c)}
     fun openSettings(c:Context){c.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,c.packageName))}
-    private fun notify(c:Context,id:Int,title:String,body:String,quiet:Boolean=false):Boolean {
-        if(!allowed(c))return false
+    private fun notify(c:Context,id:Int,title:String,body:String,quiet:Boolean=false,channel:String=CHANNEL):Boolean {
+        val access=access(c)
+        if(!(if(channel==PERSONAL)access.personalAllowed else access.dailyAllowed))return false
         val open=PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n=NotificationCompat.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_popup_reminder)
+        val n=NotificationCompat.Builder(c,channel).setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(quiet).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build()
         return try { c.getSystemService(NotificationManager::class.java).notify(id,n);true } catch(_:SecurityException){false}
     }
-    fun test(c:Context){notify(c,ID+1,"Напоминания работают","Это проверочное уведомление ЗАРАНЕЕ.")}
+    fun test(c:Context,personal:Boolean):Boolean=notify(c,ID+1,"Проверка напоминаний","Это проверочное уведомление ЗАРАНЕЕ.",channel=if(personal)PERSONAL else CHANNEL)
     suspend fun deliver(c:Context)=dailyLock.withLock {
         if(!enabled(c)||!allowed(c))return@withLock
         val now=ZonedDateTime.now()
@@ -106,7 +115,7 @@ object Reminders {
         val now=Instant.now()
         val zone=ZoneId.systemDefault()
         val keys=tasks.associateBy{it.id}
-        val permitted=(Build.VERSION.SDK_INT<33||c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)&&NotificationManagerCompat.from(c).areNotificationsEnabled()&&manager.getNotificationChannel(PERSONAL)?.importance!=NotificationManager.IMPORTANCE_NONE
+        val permitted=access(c).personalAllowed
         val visible=manager.activeNotifications.filter{it.id==PERSONAL_ID}.associateBy{it.tag}
         for((tag,_) in visible){if(tag !in keys||!permitted)manager.cancel(tag,PERSONAL_ID)}
         for(key in p.all.keys.filter{it.startsWith("sent:")||it.startsWith("snooze:")}){

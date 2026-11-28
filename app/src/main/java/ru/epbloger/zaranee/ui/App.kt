@@ -226,18 +226,36 @@ private fun status(t:Task,today:LocalDate):String = when {
         if(freeTime)FreeTimeDialog(tasks,assets,today,onClose={freeTime=false},onTask={id->freeTime=false;editId=id;templateId=null;newAssetId=null;editor=true})
         if(reminderDialog){
             var enabled by remember{mutableStateOf(Reminders.enabled(context))}
-            var allowed by remember(permissionRefresh){mutableStateOf(Reminders.allowed(context))}
-            LifecycleResumeEffect(Unit){allowed=Reminders.allowed(context);onPauseOrDispose{}}
+            var access by remember(permissionRefresh){mutableStateOf(Reminders.access(context))}
+            var testMessage by remember{mutableStateOf<String?>(null)}
+            LifecycleResumeEffect(Unit){access=Reminders.access(context);onPauseOrDispose{}}
+            fun channelLabel(state:NotificationState)=when{
+                !access.appEnabled->"Отключено"
+                state==NotificationState.ENABLED->"Разрешено"
+                state==NotificationState.BLOCKED->"Отключено в Android"
+                else->"Канал ещё не создан"
+            }
             val locked=ru.epbloger.zaranee.security.LockStore.enabled(context)
             var hideDetails by remember{mutableStateOf(Reminders.hideDetails(context))}
             AlertDialog(onDismissRequest={reminderDialog=false},title={Text("Напоминания")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("Ежедневная сводка около 9:00 и личные напоминания в каждом деле. Android может задержать доставку при энергосбережении.")
-                Text(if(allowed)"Уведомления разрешены" else "Уведомления отключены",color=if(allowed)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+                Text(if(access.appEnabled)"Уведомления приложения разрешены" else "Уведомления приложения отключены",color=if(access.appEnabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+                Text("Ежедневная сводка: "+channelLabel(access.daily),color=if(access.dailyAllowed)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                Text("Личные напоминания: "+channelLabel(access.personal),color=if(access.personalAllowed)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Ежедневная сводка",Modifier.weight(1f));Switch(checked=enabled,onCheckedChange={enabled=it;scope.launch{Reminders.setEnabled(context,it)}})}
                 Row(verticalAlignment=Alignment.CenterVertically){Text(if(locked)"Названия скрыты защитой PIN" else "Скрывать названия в уведомлениях",Modifier.weight(1f));Switch(checked=hideDetails,enabled=!locked,onCheckedChange={hideDetails=it;scope.launch{Reminders.setHideDetails(context,it)}})}
-                if(!allowed)OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33)permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)else Reminders.openSettings(context)}){Text("Разрешить уведомления")}
+                if(!access.appEnabled)OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)else Reminders.openSettings(context)}){Text("Разрешить уведомления")}
                 OutlinedButton(onClick={Reminders.openSettings(context)}){Text("Настройки телефона")}
-                OutlinedButton(enabled=allowed,onClick={Reminders.test(context)}){Text("Проверить уведомление")}
+                OutlinedButton(enabled=access.canTest,onClick={
+                    val current=Reminders.access(context)
+                    access=current
+                    val personal=current.personalAllowed
+                    testMessage=if(current.canTest&&Reminders.test(context,personal))
+                        "Тест отправлен в канал «"+(if(personal)"Личные напоминания" else "Ежедневная сводка")+"». Проверь шторку уведомлений."
+                    else "Не удалось отправить тест. Проверь разрешения в настройках телефона."
+                }){Text("Проверить уведомление")}
+                testMessage?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
+                if(!access.dailyAllowed||!access.personalAllowed)Text("В настройках телефона можно включить каждый канал отдельно.",style=MaterialTheme.typography.bodySmall)
             }},confirmButton={TextButton(onClick={reminderDialog=false}){Text("Готово")}})
         }
         }
