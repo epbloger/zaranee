@@ -281,4 +281,27 @@ class DataSafetyTest{
         assertEquals(today.plusDays(1).toString(),dao.get(a.id)!!.due)
         assertEquals(today.toString(),dao.get(a.id)!!.originalDue)
     }
+
+    @Test fun warrantyDateChangeNormalizesCustomizedReminderWithoutLosingHistory():Unit=runBlocking{
+        val a=Asset(title="Автомобиль",counterUnit="км",reading=1000,warrantyUntil=today.plusDays(30).toString())
+        dao.insertAsset(a)
+        assertTrue(dao.warrantyReminder(a.id,0))
+        val warranty=dao.snapshot().tasks.single()
+        assertTrue(dao.edit(warranty.copy(mode=Mode.RELATIVE.name,interval=7,counterStep=100,counterBase=1000,notes="Не потерять заметку",checklist="Проверить документы",checkedMask=1),warranty.revision))
+        val previous=dao.get(warranty.id)!!
+        assertNotNull(dao.complete(previous.id,previous.revision,LocalDate.now()))
+        val before=dao.snapshot()
+        val nextDate=LocalDate.now().plusDays(60).toString()
+        assertTrue(dao.editAsset(a.copy(warrantyUntil=nextDate),0))
+        val updated=dao.get(warranty.id)!!
+        assertEquals(Mode.ONCE.name,updated.mode)
+        assertEquals(nextDate,updated.due)
+        assertNull(updated.counterStep)
+        assertNull(updated.counterBase)
+        assertEquals("Не потерять заметку",updated.notes)
+        assertEquals("Проверить документы",updated.checklist)
+        assertEquals(before.completions,dao.snapshot().completions)
+        val snapshot=dao.snapshot().normalized()
+        assertEquals(snapshot,BackupCodec.decode(BackupCodec.encode(snapshot)).normalized())
+    }
 }

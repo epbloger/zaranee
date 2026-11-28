@@ -64,7 +64,11 @@ abstract class TaskDao {
             if(reminder!=null&&!reminder.deleted&&reminder.assetId==old.id){
                 val date=updated.warrantyUntil
                 if(date==null)update(reminder.copy(paused=true,reminderMinute=null,reminderLeadDays=0,revision=DataBounds.revision(reminder.revision),occurrence=DataBounds.revision(reminder.occurrence)))
-                else update(reminder.copy(title=("Гарантия: "+updated.title).take(200),mode=Mode.ONCE.name,anchor=date,due=date,originalDue=null,closed=false,paused=false,strictDeadline=true,flexDays=0,reminderMinute=540,reminderLeadDays=14,revision=DataBounds.revision(reminder.revision),occurrence=DataBounds.revision(reminder.occurrence)))
+                else {
+                    val revised=reminder.copy(title=("Гарантия: "+updated.title).take(200),mode=Mode.ONCE.name,anchor=date,due=date,interval=1,unit=UnitOfTime.DAY.name,weekdays="",counterStep=null,counterBase=null,originalDue=null,closed=false,paused=false,strictDeadline=true,flexDays=0,reminderMinute=540,reminderLeadDays=14,revision=DataBounds.revision(reminder.revision),occurrence=DataBounds.revision(reminder.occurrence))
+                    validateLink(revised)
+                    update(revised)
+                }
             }
         }
         return true
