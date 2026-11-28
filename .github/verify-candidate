@@ -1,1 +1,1 @@
-Integration candidate 8: API 26/33/36, persistent large-dataset verification and generated schema artifact
+Integration candidate 9: verify explicit Unit signature for SQLite load test, confirmed JUnit initialization failure on all three APIs in candidate 8.
