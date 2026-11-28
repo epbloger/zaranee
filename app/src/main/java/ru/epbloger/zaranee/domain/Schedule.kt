@@ -1,15 +1,28 @@
 package ru.epbloger.zaranee.domain
 
 import java.time.LocalDate
+import java.time.DayOfWeek
+import java.time.temporal.TemporalAdjusters
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
-enum class Mode { ONCE, RELATIVE, FIXED, MONTH_DAY, YEARLY, WEEKDAYS, UNSCHEDULED, MONTH_END }
+enum class Mode { ONCE, RELATIVE, FIXED, MONTH_DAY, YEARLY, WEEKDAYS, UNSCHEDULED, MONTH_END, MONTH_NTH_WEEKDAY, MONTH_LAST_WEEKDAY }
 enum class UnitOfTime { DAY, WEEK, MONTH, YEAR }
 data class Rule(val mode: Mode, val anchor: LocalDate, val interval: Int = 1, val unit: UnitOfTime = UnitOfTime.DAY, val weekdays: Set<Int> = emptySet()) {
-    init { require(interval in 1..3650); require(weekdays.all { it in 1..7 }); require(mode != Mode.WEEKDAYS || weekdays.isNotEmpty()) }
+    init { require(interval in 1..3650); require(weekdays.all { it in 1..7 }); require(mode != Mode.WEEKDAYS || weekdays.isNotEmpty()); require(mode!=Mode.MONTH_NTH_WEEKDAY||anchor.dayOfMonth<=28); require(mode !in setOf(Mode.MONTH_NTH_WEEKDAY,Mode.MONTH_LAST_WEEKDAY)||unit==UnitOfTime.MONTH) }
 }
 object Schedule {
+    fun ordinal(date:LocalDate):Int=((date.dayOfMonth-1)/7+1).coerceAtMost(4)
+    fun monthlyWeekday(month:YearMonth,weekday:Int,ordinal:Int?):LocalDate{
+        require(weekday in 1..7 && (ordinal==null||ordinal in 1..4))
+        val day=DayOfWeek.of(weekday)
+        return if(ordinal==null)month.atEndOfMonth().with(TemporalAdjusters.previousOrSame(day))
+        else month.atDay(1).with(TemporalAdjusters.dayOfWeekInMonth(ordinal,day))
+    }
+    fun isMonthlyWeekday(mode:Mode)=mode==Mode.MONTH_NTH_WEEKDAY||mode==Mode.MONTH_LAST_WEEKDAY
+    private fun monthOccurrence(rule:Rule,month:YearMonth):LocalDate =
+        if(rule.mode==Mode.MONTH_END)month.atEndOfMonth()
+        else monthlyWeekday(month,rule.anchor.dayOfWeek.value,if(rule.mode==Mode.MONTH_LAST_WEEKDAY)null else ordinal(rule.anchor))
     private fun add(date: LocalDate, amount: Long, unit: UnitOfTime): LocalDate = when(unit) {
         UnitOfTime.DAY -> date.plusDays(amount)
         UnitOfTime.WEEK -> date.plusWeeks(amount)
@@ -19,14 +32,14 @@ object Schedule {
     /** Earliest fixed occurrence strictly after date; always calculated from original anchor. */
     fun fixedAfter(rule: Rule, date: LocalDate): LocalDate {
         val anchor = rule.anchor
-        if(rule.mode==Mode.MONTH_END){
+        if(rule.mode==Mode.MONTH_END||isMonthlyWeekday(rule.mode)){
             val month=YearMonth.from(anchor)
-            val first=month.atEndOfMonth()
+            val first=monthOccurrence(rule,month)
             if(date<first)return first
             val elapsed=ChronoUnit.MONTHS.between(month,YearMonth.from(date))
             var k=elapsed/rule.interval
-            var candidate=month.plusMonths(Math.multiplyExact(k,rule.interval.toLong())).atEndOfMonth()
-            if(candidate<=date){k++;candidate=month.plusMonths(Math.multiplyExact(k,rule.interval.toLong())).atEndOfMonth()}
+            var candidate=monthOccurrence(rule,month.plusMonths(Math.multiplyExact(k,rule.interval.toLong())))
+            if(candidate<=date){k++;candidate=monthOccurrence(rule,month.plusMonths(Math.multiplyExact(k,rule.interval.toLong())))}
             return candidate
         }
         if (date < anchor) return anchor
@@ -45,7 +58,7 @@ object Schedule {
     fun first(rule: Rule): LocalDate? = when(rule.mode) {
         Mode.UNSCHEDULED -> null
         Mode.WEEKDAYS -> weekdayAfter(rule,rule.anchor.minusDays(1))
-        Mode.MONTH_END -> YearMonth.from(rule.anchor).atEndOfMonth()
+        Mode.MONTH_END,Mode.MONTH_NTH_WEEKDAY,Mode.MONTH_LAST_WEEKDAY -> monthOccurrence(rule,YearMonth.from(rule.anchor))
         else -> rule.anchor
     }
     private fun weekdayAfter(rule: Rule,date: LocalDate): LocalDate {
@@ -55,7 +68,7 @@ object Schedule {
     fun next(rule: Rule, scheduled: LocalDate?, completed: LocalDate): LocalDate? = when(rule.mode) {
         Mode.ONCE,Mode.UNSCHEDULED -> null
         Mode.RELATIVE -> add(completed,rule.interval.toLong(),rule.unit)
-        Mode.FIXED,Mode.MONTH_DAY,Mode.YEARLY,Mode.MONTH_END -> fixedAfter(rule,maxOf(scheduled ?: completed,completed))
+        Mode.FIXED,Mode.MONTH_DAY,Mode.YEARLY,Mode.MONTH_END,Mode.MONTH_NTH_WEEKDAY,Mode.MONTH_LAST_WEEKDAY -> fixedAfter(rule,maxOf(scheduled ?: completed,completed))
         Mode.WEEKDAYS -> weekdayAfter(rule,maxOf(scheduled ?: completed,completed))
     }
     fun skip(rule: Rule,scheduled: LocalDate): LocalDate? = next(rule,scheduled,scheduled)

@@ -107,6 +107,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var error by rememberSaveable{mutableStateOf<String?>(null)}
     var notice by rememberSaveable{mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope()
+    val reminderContext=androidx.compose.ui.platform.LocalContext.current
     var busy by remember{mutableStateOf(false)}
     fun action(block:suspend ()->Unit){if(busy)return;busy=true;scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Не удалось сохранить. Проверь введённые данные."}finally{busy=false}}}
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -169,7 +170,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         var value by rememberSaveable{mutableStateOf(a.reading?.toString().orEmpty())}
         val parsed=value.toLongOrNull()
         val valid=parsed!=null&&parsed>=0&&(a.reading==null||parsed>=a.reading)
-        AlertDialog(onDismissRequest={if(!busy)readingId=null},title={Text("Новое показание")},text={OutlinedTextField(value,{value=it.take(24)},label={Text(a.counterUnit)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=value.isNotBlank()&&!valid,supportingText={if(!valid&&value.isNotBlank())Text("Введи число не меньше предыдущего")})},confirmButton={Button(enabled=valid&&!busy,onClick={action{if(dao.addReading(a.id,readingRevision,parsed!!))readingId=null else error="Вещь уже изменена. Попробуй снова."}}){Text("Сохранить")}},dismissButton={TextButton(enabled=!busy,onClick={readingId=null}){Text("Отмена")}})
+        AlertDialog(onDismissRequest={if(!busy)readingId=null},title={Text("Новое показание")},text={OutlinedTextField(value,{value=it.take(24)},label={Text(a.counterUnit)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=value.isNotBlank()&&!valid,supportingText={if(!valid&&value.isNotBlank())Text("Введи число не меньше предыдущего")})},confirmButton={Button(enabled=valid&&!busy,onClick={action{if(dao.addReading(a.id,readingRevision,parsed!!)){readingId=null;ru.epbloger.zaranee.notifications.Reminders.refresh(reminderContext)} else error="Вещь уже изменена. Попробуй снова."}}){Text("Сохранить")}},dismissButton={TextButton(enabled=!busy,onClick={readingId=null}){Text("Отмена")}})
     }
     notice?.let{message->AlertDialog(onDismissRequest={notice=null},title={Text("Готово")},text={Text(message)},confirmButton={TextButton(onClick={notice=null}){Text("Понятно")}})}
     error?.let{message->AlertDialog(onDismissRequest={error=null},title={Text("Не удалось выполнить действие")},text={Text(message)},confirmButton={TextButton(onClick={error=null}){Text("Понятно")}})}

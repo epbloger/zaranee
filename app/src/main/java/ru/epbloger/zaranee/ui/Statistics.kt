@@ -13,6 +13,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ru.epbloger.zaranee.data.*
 import ru.epbloger.zaranee.domain.Money
+import ru.epbloger.zaranee.domain.DeadlineStats
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -68,7 +69,7 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     }}
 }
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun StatisticsPanel(history:List<Completion>,assets:List<Asset>,today:LocalDate){
+@Composable internal fun StatisticsPanel(history:List<Completion>,assets:List<Asset>,today:LocalDate,tasks:List<Task> = emptyList()){
     var period by rememberSaveable{mutableStateOf("Месяц")}
     var category by rememberSaveable{mutableStateOf("Все категории")}
     var assetId by rememberSaveable{mutableStateOf<String?>(null)}
@@ -78,6 +79,9 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     val filtered=history.filter{(from==null||it.completed>=from.toString())&&it.completed<=today.toString()&&(category=="Все категории"||it.category==category)&&(assetId==null||it.assetId==assetId)}
     val done=filtered.filterNot{it.skipped}
     val scheduled=done.filter{it.scheduled!=null}
+    val timing=remember(scheduled){DeadlineStats.calculate(scheduled.map{DeadlineStats.Sample(LocalDate.parse(requireNotNull(it.scheduled)),LocalDate.parse(it.completed))})}
+    val overdue=tasks.count{!it.closed&&!it.paused&&!it.deleted&&it.due!=null&&it.due<today.toString()&&(category=="Все категории"||it.category==category)&&(assetId==null||it.assetId==assetId)}
+    var showTiming by rememberSaveable{mutableStateOf(false)}
     val costs=done.filter{it.costMinor!=null}
     val total=costs.sumOf{it.costMinor!!}
     val actual=done.filter{it.actualMinutes!=null}.sumOf{it.actualMinutes!!.toLong()}
@@ -89,6 +93,13 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
         if(assets.isNotEmpty())Box{OutlinedButton(onClick={assetsExpanded=true},modifier=Modifier.fillMaxWidth()){Text(assets.firstOrNull{it.id==assetId}?.title?:"Все вещи")};DropdownMenu(expanded=assetsExpanded,onDismissRequest={assetsExpanded=false}){DropdownMenuItem(text={Text("Все вещи")},onClick={assetId=null;assetsExpanded=false});assets.forEach{a->DropdownMenuItem(text={Text(a.title)},onClick={assetId=a.id;assetsExpanded=false})}}}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("Выполнено",done.size.toString(),Modifier.weight(1f));Metric("Вовремя",if(scheduled.isEmpty())"—" else "${scheduled.count{it.completed<=it.scheduled!!}*100/scheduled.size}%",Modifier.weight(1f))}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("Расходы",if(costs.isEmpty())"—" else Money.rubles(total),Modifier.weight(1f));Metric("Пропущено",filtered.count{it.skipped}.toString(),Modifier.weight(1f))}
+        TextButton(onClick={showTiming=!showTiming},modifier=Modifier.testTag("deadline-statistics")){Text(if(showTiming)"Скрыть соблюдение сроков" else "Подробнее о сроках")}
+        if(showTiming)OutlinedCard{Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text("Вовремя: "+timing.onTime+" · с опозданием: "+timing.late)
+            Text("Просрочено сейчас: "+overdue)
+            if(timing.late>0)Text("Среднее опоздание: "+String.format(Locale.forLanguageTag("ru"),"%.1f",timing.averageLateDays)+" дн.")
+            Text("По назначенным датам выполненных дел. Дела без срока и пропуски не учитываются. Текущая просрочка не зависит от периода.",style=MaterialTheme.typography.bodySmall)
+        }}
         Card{Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text("Время",style=MaterialTheme.typography.titleMedium);Text("Фактическое: ${actual/60} ч ${actual%60} мин");Text("По оценке: ${estimated/60} ч ${estimated%60} мин");Text("Расходы указаны в ${costs.size} из ${done.size} выполнений.",style=MaterialTheme.typography.bodySmall)}}
         if(done.isEmpty())Text("За выбранный период пока нет выполненных дел. Попробуй изменить фильтры.")
         else{

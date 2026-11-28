@@ -175,6 +175,7 @@ abstract class TaskDao {
         importAssets(replacement.assets);importTasks(replacement.tasks);importReadings(replacement.readings);importCompletions(replacement.completions);importAttachments(replacement.attachments);importChunks(replacement.attachmentChunks);importPersonalTemplates(replacement.personalTemplates)
         require(snapshot().normalized()==replacement.normalized()){"Backup restore verification failed"}
     }
+    @Query("SELECT tasks.* FROM tasks JOIN assets ON assets.id=tasks.assetId WHERE tasks.deleted=0 AND tasks.closed=0 AND tasks.paused=0 AND assets.archived=0 AND tasks.counterStep IS NOT NULL AND tasks.counterBase IS NOT NULL AND assets.reading IS NOT NULL AND assets.reading-tasks.counterBase>=tasks.counterStep ORDER BY tasks.id") abstract suspend fun counterReminderTasks():List<Task>
     @Query("SELECT * FROM tasks WHERE deleted=0 AND closed=0 AND paused=0 AND reminderMinute IS NOT NULL AND due IS NOT NULL") abstract suspend fun individualReminderTasks():List<Task>
     @Query("SELECT * FROM tasks WHERE id=:id") abstract suspend fun get(id:String):Task?
     @Query("SELECT * FROM completions WHERE id=:id") abstract suspend fun getCompletion(id:String):Completion?

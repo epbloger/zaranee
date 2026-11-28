@@ -28,7 +28,7 @@ data class PersonalTemplate(@PrimaryKey val id:String,val title:String,val taskJ
         val old=seed.rule()
         // Preserve the original phase and calendar day, including a 31st or leap day.
         // Re-anchoring to a clamped February date would permanently change the rule.
-        val fixed=old.mode in setOf(Mode.FIXED,Mode.MONTH_DAY,Mode.YEARLY,Mode.MONTH_END)
+        val fixed=old.mode in setOf(Mode.FIXED,Mode.MONTH_DAY,Mode.YEARLY,Mode.MONTH_END,Mode.MONTH_NTH_WEEKDAY,Mode.MONTH_LAST_WEEKDAY)
         val rule=if(fixed)old else old.copy(anchor=DataBounds.date(today))
         val due=if(fixed)Schedule.fixedAfter(rule,today.minusDays(1)) else Schedule.first(rule)
         return seed.copy(id=UUID.randomUUID().toString(),anchor=rule.anchor.toString(),due=due?.let(DataBounds::date)?.toString())

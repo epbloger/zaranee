@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit
 import java.time.Instant
 import java.time.ZoneId
 import ru.epbloger.zaranee.domain.ReminderPolicy
+import ru.epbloger.zaranee.domain.CounterAlertPolicy
 import ru.epbloger.zaranee.domain.AlarmTiming
 import ru.epbloger.zaranee.domain.VacationPolicy
 import ru.epbloger.zaranee.domain.ReminderStages
@@ -34,6 +35,7 @@ object Reminders {
     private const val ID=901
     private const val PERSONAL="personal"
     private const val PERSONAL_ID=903
+    private const val COUNTER_ID=904
     internal const val PERSONAL_ALARM="ru.epbloger.zaranee.PERSONAL_ALARM"
     private val deliveryLock=Mutex()
     private val dailyLock=Mutex()
@@ -74,9 +76,9 @@ object Reminders {
     }
     fun hideDetails(c:Context)=LockStore.enabled(c)||prefs(c).getBoolean("private",false)
     fun epoch(c:Context)=prefs(c).getLong("epoch",0)
-    fun protectionChanged(c:Context){val nm=c.getSystemService(NotificationManager::class.java);nm.cancel(ID);nm.activeNotifications.filter{it.id==PERSONAL_ID}.forEach{nm.cancel(it.tag,PERSONAL_ID)};WidgetController.redact(c);refresh(c)}
+    fun protectionChanged(c:Context){val nm=c.getSystemService(NotificationManager::class.java);nm.cancel(ID);nm.activeNotifications.filter{it.id==PERSONAL_ID||it.id==COUNTER_ID}.forEach{nm.cancel(it.tag,it.id)};WidgetController.redact(c);refresh(c)}
     suspend fun <T> replaceData(c:Context,block:suspend ()->T):T=deliveryLock.withLock{dailyLock.withLock{
-        val p=prefs(c);val edit=p.edit().putLong("epoch",epoch(c)+1).remove("last");p.all.keys.filter{it.startsWith("sent:")||it.startsWith("snooze:")}.forEach{edit.remove(it)};require(edit.commit());protectionChanged(c);block()
+        val p=prefs(c);val edit=p.edit().putLong("epoch",epoch(c)+1).remove("last");p.all.keys.filter{it.startsWith("sent:")||it.startsWith("snooze:")||it.startsWith("counter_sent:")}.forEach{edit.remove(it)};require(edit.commit());protectionChanged(c);block()
     }}
     suspend fun <T> withDataLock(block:suspend ()->T):T=deliveryLock.withLock{block()}
     suspend fun changeProtection(c:Context,block:suspend ()->Boolean):Boolean=deliveryLock.withLock{dailyLock.withLock{val result=block();if(result){val p=prefs(c);p.edit().putLong("epoch",epoch(c)+1).remove("last").commit();protectionChanged(c)};result}}
@@ -192,6 +194,34 @@ object Reminders {
         }
         schedulePersonal(c,next)
     }
+    /** Separate read-only notification, one per reached service interval. */
+    internal suspend fun counter(c:Context)=deliveryLock.withLock{
+        val dao=DatabaseHolder.get(c.applicationContext as Application).tasks()
+        val p=prefs(c);val manager=c.getSystemService(NotificationManager::class.java)
+        val now=Instant.now();val zone=ZoneId.systemDefault();val today=now.atZone(zone).toLocalDate()
+        val all=dao.counterReminderTasks()
+        val eligible=all.filter{VacationPolicy.allows(vacationUntil(c),today,it.strictDeadline,it.priority)}
+        val ids=eligible.map{it.id}.toSet()
+        val allowed=access(c).personalAllowed
+        manager.activeNotifications.filter{it.id==COUNTER_ID&&(it.tag !in ids||!allowed)}.forEach{manager.cancel(it.tag,COUNTER_ID)}
+        // A completed/changed interval has a new key. Retain suppression for paused/vacation tasks.
+        for(t in eligible){
+            val base=t.counterBase?:continue;val step=t.counterStep?:continue
+            val key=CounterAlertPolicy.key(t.occurrence,base,step)
+            val date=t.due?.let(LocalDate::parse)
+            val calendarReady=date!=null&&t.reminderMinute!=null&&ReminderStages.timeline(t.occurrence,date,t.reminderMinute,t.reminderLeadDays,t.reminderExtraDays,now,zone,p.getString("sent:"+t.id,null)).current!=null
+            if(calendarReady){manager.cancel(t.id,COUNTER_ID);continue}
+            if(!CounterAlertPolicy.shouldDeliver(key,p.getString("counter_sent:"+t.id,null),calendarReady,allowed))continue
+            if(dao.get(t.id)?.revision!=t.revision)continue
+            val private=hideDetails(c)
+            val open=PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val notification=NotificationCompat.Builder(c,PERSONAL).setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentTitle(if(private)"Пора заняться делом" else t.title)
+                .setContentText(if(private)"Открой приложение" else "Достигнут срок обслуживания по счётчику")
+                .setContentIntent(open).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build()
+            try{manager.notify(t.id,COUNTER_ID,notification);p.edit().putString("counter_sent:"+t.id,key).apply()}catch(_:SecurityException){}
+        }
+    }
     internal suspend fun action(c:Context,id:String,revision:Long,action:String?,expectedEpoch:Long,expectedDelivery:String?)=guardedAction(c,expectedEpoch){
         val dao=DatabaseHolder.get(c.applicationContext as Application).tasks()
         val task=dao.get(id)?:return@guardedAction
@@ -245,6 +275,7 @@ class RescheduleReceiver:BroadcastReceiver(){
 class ReminderWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
     override suspend fun doWork():Result=try{
         Reminders.personal(applicationContext)
+        Reminders.counter(applicationContext)
         WidgetController.update(applicationContext)
         Reminders.deliver(applicationContext)
         Result.success()
