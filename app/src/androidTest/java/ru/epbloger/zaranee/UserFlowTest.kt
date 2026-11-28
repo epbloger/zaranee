@@ -57,6 +57,8 @@ class UserFlowTest{
         compose.onNodeWithTag("task-done").assertIsDisplayed().assertHasClickAction().performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==1}}
         assertEquals("Проверить фильтр",runBlocking{db.tasks().snapshot().tasks.single().title})
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("task-last-completed"))
+        compose.onNodeWithTag("task-last-completed").assertIsDisplayed().assertTextContains("Последний раз: сегодня")
     }
 
     @Test fun changedDraftRequiresExplicitDiscard(){

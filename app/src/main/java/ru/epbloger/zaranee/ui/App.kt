@@ -40,7 +40,13 @@ import java.util.Locale
 
 private val fmt=DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))
 private fun label(date:String?):String= date?.let{LocalDate.parse(it).format(fmt)} ?: "Без срока"
-private fun status(t:Task,today:LocalDate):String = if(t.paused) "На паузе" else if(t.closed) "Завершено" else t.due?.let { val d=LocalDate.parse(it); when { d<today -> "Просрочено · ${java.time.temporal.ChronoUnit.DAYS.between(d,today)} дн."; d==today -> "Сегодня"; else -> label(it) } } ?: "Без срока"
+private fun status(t:Task,today:LocalDate):String = when {
+    t.paused -> "На паузе"
+    t.closed -> "Завершено"
+    t.due!=null -> TaskTiming.dueText(LocalDate.parse(t.due),today){it.format(fmt)}
+    t.counterStep!=null -> "По показаниям счётчика"
+    else -> "Без срока"
+}
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable fun ZaraneeApp(dao:TaskDao,onLockChanged:()->Unit={},onDataChanged:()->Unit={},showAds:Boolean=false){
     ZaraneeTheme{
@@ -65,6 +71,7 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
         val context=LocalContext.current
         val templates=remember{TemplateCatalog.load(context)}
         val completedHistory=remember(history){history.filterNot{it.skipped}}
+        val lastByTask=remember(history){TaskTiming.latestByTask(history,Completion::taskId,Completion::completed,Completion::skipped)}
         LaunchedEffect(tasks,assets){kotlinx.coroutines.delay(200);onDataChanged()}
         val prefs=remember{context.getSharedPreferences("tutorial",0)}
         var guide by rememberSaveable{mutableIntStateOf(if(prefs.getBoolean("done",false)) -1 else prefs.getInt("step",0).coerceIn(0,7))}
@@ -117,7 +124,7 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
                         item{OutlinedTextField(query,{query=it.take(200)},label={Text("Поиск дел")},leadingIcon={Icon(Icons.Default.Search,null)},modifier=Modifier.fillMaxWidth(),singleLine=true)}
                         item{FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Все","Сегодня","Готово","Пауза").forEach{v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(v)})}}}
                         if(visible.isEmpty())item{Text(if(tasks.isEmpty())"Добавь первое дело — например, замену фильтра." else "Здесь пока нет дел.")}
-                        items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
+                        items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},lastCompleted=lastByTask[t.id],onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
                     }
                     4->{item{Text("История",style=MaterialTheme.typography.headlineMedium);if(historyId!=null)TextButton(onClick={historyId=null}){Text("Показать всю историю")}};val shown=history.filter{historyId==null||it.taskId==historyId};item{HistoryExport(dao,historyId,shown.isNotEmpty())};if(shown.isEmpty())item{Text("Здесь появятся выполненные дела.")};items(shown,key={it.id}){c->HistoryCard(c,c.assetId?.let{assetsById[it]})}}
                     3->{item{StatisticsPanel(history,assets,today)}}
@@ -143,7 +150,7 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
         if(checklistTask!=null)AlertDialog(onDismissRequest={confirmChecklistId=null},title={Text("Выполнить всё дело?")},text={Text("В чек-листе остались неотмеченные пункты. Если всё уже сделано, можно завершить дело.")},confirmButton={Button(onClick={confirmChecklistId=null;if(checklistTask.revision==checklistRevision)finishTask(checklistTask,true)else runAction{snack.showSnackbar("Дело уже изменилось. Открой его заново.")}}){Text("Выполнено всё")}},dismissButton={TextButton(onClick={confirmChecklistId=null}){Text("Назад")}})
         if(planDialog)PlanningDialog(tasks,today,onClose={planDialog=false},onApply={moves->runAction{if(dao.applyPlan(moves,today)){planDialog=false;snack.showSnackbar("Расписание обновлено")}else snack.showSnackbar("Дела изменились. Проверь новый план.")}})
         val detailed=tasks.firstOrNull{it.id==detailsId}
-        if(detailed!=null)CompletionEditor(detailed,today,history.filter{it.taskId==detailed.id&&!it.skipped}.maxOfOrNull{it.completed},onClose={detailsId=null},onSave={date,cost,minutes,note->runAction{val id=dao.complete(detailed.id,detailRevision,date,cost,minutes,note,allowIncomplete=true);detailsId=null;if(id==null)snack.showSnackbar("Дело уже изменилось. Открой его заново.");if(id!=null&&snack.showSnackbar("Выполнено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed)dao.undo(id)}})
+        if(detailed!=null)CompletionEditor(detailed,today,lastByTask[detailed.id],onClose={detailsId=null},onSave={date,cost,minutes,note->runAction{val id=dao.complete(detailed.id,detailRevision,date,cost,minutes,note,allowIncomplete=true);detailsId=null;if(id==null)snack.showSnackbar("Дело уже изменилось. Открой его заново.");if(id!=null&&snack.showSnackbar("Выполнено",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed)dao.undo(id)}})
         if(freeTime)FreeTimeDialog(tasks,assets,today,onClose={freeTime=false},onTask={id->freeTime=false;editId=id;templateId=null;newAssetId=null;editor=true})
         if(reminderDialog){
             var enabled by remember{mutableStateOf(Reminders.enabled(context))}
@@ -164,10 +171,11 @@ private fun status(t:Task,today:LocalDate):String = if(t.paused) "На пауз�
         }
     }
 }
-@Composable private fun TaskCard(t:Task,today:LocalDate,asset:Asset?=null,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onPause:(()->Unit)?=null,onSkip:(()->Unit)?=null,onDetails:(()->Unit)?=null,onHistory:(()->Unit)?=null,onToggleStep:((Int)->Unit)?=null){
-    val dark=MaterialTheme.colorScheme.surface.luminance()<0.5f;val overdue=t.due?.let{it<today.toString()}==true&&!t.closed
+@Composable private fun TaskCard(t:Task,today:LocalDate,asset:Asset?=null,lastCompleted:String?=null,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onPause:(()->Unit)?=null,onSkip:(()->Unit)?=null,onDetails:(()->Unit)?=null,onHistory:(()->Unit)?=null,onToggleStep:((Int)->Unit)?=null){
+    val dark=MaterialTheme.colorScheme.surface.luminance()<0.5f;val overdue=t.due?.let{it<today.toString()}==true&&!t.closed&&!t.paused
     Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Text(t.title,style=MaterialTheme.typography.titleMedium);Text(status(t,today),color=if(overdue)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface);Text("${t.category} · ${t.minutes} мин",style=MaterialTheme.typography.bodySmall)
+        Text(t.title,style=MaterialTheme.typography.titleMedium);Text(status(t,today),color=if(overdue)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface);Text(if(t.category=="Без категории")"${t.minutes} мин" else "${t.category} · ${t.minutes} мин",style=MaterialTheme.typography.bodySmall)
+        if(lastCompleted!=null)Text(TaskTiming.lastText(LocalDate.parse(lastCompleted),today){it.format(fmt)},modifier=Modifier.testTag("task-last-completed"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(asset!=null){Text(asset.title,style=MaterialTheme.typography.bodySmall);counterLabel(t,asset)?.let{Text(it,color=if(isDue(t,today,listOf(asset)))MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)}}
         if(t.strictDeadline)Text("Строгий срок",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelMedium)
         if(t.priority==2)Text("Высокий приоритет",style=MaterialTheme.typography.labelMedium)
