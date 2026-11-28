@@ -20,6 +20,10 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="ru.epbloger.zaranee.files" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/attachment_paths"/></provider>
         <receiver android:name=".notifications.DailyReceiver" android:exported="false"/>
         <receiver android:name=".widgets.DueWidget" android:exported="false"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/due_widget"/></receiver>
+        <activity android:name=".widgets.TaskWidgetConfiguration" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
+        </activity>
+        <receiver android:name=".widgets.TaskWidget" android:label="@string/task_widget_title" android:exported="false"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/task_widget"/></receiver>
         <receiver android:name=".notifications.ReminderActionReceiver" android:exported="false"/>
         <receiver android:name=".notifications.RescheduleReceiver" android:exported="false">
             <intent-filter>
