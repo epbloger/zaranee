@@ -11,10 +11,10 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.work.*
 import android.net.Uri
 import java.util.concurrent.TimeUnit
-import java.time.LocalDateTime
 import java.time.Instant
 import java.time.ZoneId
 import ru.epbloger.zaranee.domain.ReminderPolicy
+import ru.epbloger.zaranee.domain.AlarmTiming
 import ru.epbloger.zaranee.domain.NotificationAccess
 import ru.epbloger.zaranee.domain.NotificationState
 import ru.epbloger.zaranee.security.LockStore
@@ -32,10 +32,36 @@ object Reminders {
     private const val ID=901
     private const val PERSONAL="personal"
     private const val PERSONAL_ID=903
+    internal const val PERSONAL_ALARM="ru.epbloger.zaranee.PERSONAL_ALARM"
     private val deliveryLock=Mutex()
     private val dailyLock=Mutex()
     private fun prefs(c:Context)=c.getSharedPreferences("reminders",Context.MODE_PRIVATE)
     fun enabled(c:Context)=prefs(c).getBoolean("enabled",true)
+    fun dailyMinute(c:Context)=prefs(c).getInt("daily_minute",540).takeIf{it in 0..1439}?:540
+    suspend fun setDailyMinute(c:Context,minute:Int)=dailyLock.withLock{
+        require(minute in 0..1439)
+        require(prefs(c).edit().putInt("daily_minute",minute).commit())
+        schedule(c)
+    }
+    fun exactAllowed(c:Context)=Build.VERSION.SDK_INT<31||c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+    fun requestExact(c:Context):Boolean{
+        if(Build.VERSION.SDK_INT<31||exactAllowed(c))return true
+        return runCatching{c.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+c.packageName)));true}.getOrDefault(false)
+    }
+    private fun setAlarm(c:Context,whenAt:Instant,operation:PendingIntent){
+        val am=c.getSystemService(AlarmManager::class.java)
+        if(exactAllowed(c)){
+            try{am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,whenAt.toEpochMilli(),operation);return}
+            catch(_:SecurityException){/* Permission may change between check and scheduling. */}
+        }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,whenAt.toEpochMilli(),operation)
+    }
+    private fun personalAlarm(c:Context)=PendingIntent.getBroadcast(c,PERSONAL_ID,Intent(c,DailyReceiver::class.java).setAction(PERSONAL_ALARM),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    private fun schedulePersonal(c:Context,target:Instant?){
+        val operation=personalAlarm(c)
+        if(target==null)c.getSystemService(AlarmManager::class.java).cancel(operation)
+        else setAlarm(c,target,operation)
+    }
     fun hideDetails(c:Context)=LockStore.enabled(c)||prefs(c).getBoolean("private",false)
     fun epoch(c:Context)=prefs(c).getLong("epoch",0)
     fun protectionChanged(c:Context){val nm=c.getSystemService(NotificationManager::class.java);nm.cancel(ID);nm.activeNotifications.filter{it.id==PERSONAL_ID}.forEach{nm.cancel(it.tag,PERSONAL_ID)};WidgetController.redact(c);refresh(c)}
@@ -68,10 +94,7 @@ object Reminders {
         refresh(c)
         val am=c.getSystemService(AlarmManager::class.java)
         if(!enabled(c)){am.cancel(alarm(c));nm.cancel(ID);return}
-        val now=ZonedDateTime.now()
-        var next=now.toLocalDate().atTime(9,0).atZone(now.zone)
-        if(!next.isAfter(now))next=now.toLocalDate().plusDays(1).atTime(9,0).atZone(now.zone)
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next.toInstant().toEpochMilli(),alarm(c))
+        setAlarm(c,AlarmTiming.nextDaily(ZonedDateTime.now(),dailyMinute(c)),alarm(c))
     }
     suspend fun setEnabled(c:Context,value:Boolean)=dailyLock.withLock{prefs(c).edit().putBoolean("enabled",value).apply();schedule(c)}
     fun openSettings(c:Context){c.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,c.packageName))}
@@ -88,7 +111,7 @@ object Reminders {
     suspend fun deliver(c:Context)=dailyLock.withLock {
         if(!enabled(c)||!allowed(c))return@withLock
         val now=ZonedDateTime.now()
-        if(now.hour<9)return@withLock
+        if(!AlarmTiming.dailyReady(now,dailyMinute(c)))return@withLock
         val today=now.toLocalDate().toString()
         val manager=c.getSystemService(NotificationManager::class.java)
         val sent=prefs(c).getString("last",null)==today
@@ -121,13 +144,15 @@ object Reminders {
         for(key in p.all.keys.filter{it.startsWith("sent:")||it.startsWith("snooze:")}){
             if(key.substringAfter(':') !in keys)p.edit().remove(key).apply()
         }
-        if(!permitted)return@withLock
+        if(!permitted){schedulePersonal(c,null);return@withLock}
+        var next:Instant?=null
         for(t in tasks){
             val due=LocalDate.parse(requireNotNull(t.due))
             val minute=requireNotNull(t.reminderMinute)
             val token=ReminderPolicy.identity(t.occurrence,due,minute,t.reminderLeadDays)
             val snooze=readSnooze(p,t.id,token)
-            if(!ReminderPolicy.readyAt(due,minute,t.reminderLeadDays,now,zone,snooze)){manager.cancel(t.id,PERSONAL_ID);continue}
+            val target=AlarmTiming.personalTarget(due,minute,t.reminderLeadDays,zone,snooze)
+            if(target>now){next=AlarmTiming.earlierFuture(next,target,now);manager.cancel(t.id,PERSONAL_ID);continue}
             val private=hideDetails(c)
             val deliveryKey=ReminderPolicy.deliveryKey(token,snooze)
             val previouslySent=p.getString("sent:"+t.id,null)==deliveryKey
@@ -146,6 +171,7 @@ object Reminders {
             }
             try{manager.notify(t.id,PERSONAL_ID,notification.build());p.edit().putString("sent:"+t.id,deliveryKey).apply()}catch(_:SecurityException){}
         }
+        schedulePersonal(c,next)
     }
     internal suspend fun action(c:Context,id:String,revision:Long,action:String?,expectedEpoch:Long,expectedDelivery:String?)=guardedAction(c,expectedEpoch){
         val dao=DatabaseHolder.get(c.applicationContext as Application).tasks()
@@ -168,10 +194,14 @@ object Reminders {
 }
 class DailyReceiver:BroadcastReceiver(){
     override fun onReceive(context:Context,intent:Intent){
-        Reminders.schedule(context)
+        val personal=intent.action==Reminders.PERSONAL_ALARM
+        if(!personal)Reminders.schedule(context)
         val pending=goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            try{Reminders.deliver(context)}finally{pending.finish()}
+            try{
+                if(personal){Reminders.personal(context);Reminders.refresh(context)}
+                else Reminders.deliver(context)
+            }catch(e:CancellationException){throw e}catch(_:Exception){Reminders.refresh(context)}finally{pending.finish()}
         }
     }
 }
@@ -179,7 +209,8 @@ class RescheduleReceiver:BroadcastReceiver(){
     override fun onReceive(context:Context,intent:Intent){
         when(intent.action){
             Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_TIME_CHANGED,Intent.ACTION_TIMEZONE_CHANGED->Reminders.schedule(context)
+            Intent.ACTION_TIME_CHANGED,Intent.ACTION_TIMEZONE_CHANGED,
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED->Reminders.schedule(context)
             else->Unit
         }
     }
@@ -189,7 +220,7 @@ class ReminderWorker(context:Context,params:WorkerParameters):CoroutineWorker(co
     override suspend fun doWork():Result=try{
         Reminders.personal(applicationContext)
         WidgetController.update(applicationContext)
-        if(LocalDateTime.now().hour>=9)Reminders.deliver(applicationContext)
+        Reminders.deliver(applicationContext)
         Result.success()
     }catch(e:CancellationException){throw e}catch(e:Exception){Result.retry()}
 }

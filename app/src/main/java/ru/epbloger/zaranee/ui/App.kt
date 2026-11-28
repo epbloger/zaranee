@@ -278,7 +278,12 @@ private fun status(t:Task,today:LocalDate):String = when {
             var enabled by remember{mutableStateOf(Reminders.enabled(context))}
             var access by remember(permissionRefresh){mutableStateOf(Reminders.access(context))}
             var testMessage by remember{mutableStateOf<String?>(null)}
-            LifecycleResumeEffect(Unit){access=Reminders.access(context);onPauseOrDispose{}}
+            var exact by remember{mutableStateOf(Reminders.exactAllowed(context))}
+            var dailyTime by rememberSaveable{mutableStateOf(Reminders.dailyMinute(context).let{String.format(Locale.ROOT,"%02d:%02d",it/60,it%60)})}
+            val dailyParsed=ReminderPolicy.parseTime(dailyTime)
+            var savedMinute by remember{mutableIntStateOf(Reminders.dailyMinute(context))}
+            var savingTime by remember{mutableStateOf(false)}
+            LifecycleResumeEffect(Unit){access=Reminders.access(context);exact=Reminders.exactAllowed(context);onPauseOrDispose{}}
             fun channelLabel(state:NotificationState)=when{
                 !access.appEnabled->"Отключено"
                 state==NotificationState.ENABLED->"Разрешено"
@@ -288,11 +293,27 @@ private fun status(t:Task,today:LocalDate):String = when {
             val locked=ru.epbloger.zaranee.security.LockStore.enabled(context)
             var hideDetails by remember{mutableStateOf(Reminders.hideDetails(context))}
             AlertDialog(onDismissRequest={reminderDialog=false},title={Text("Напоминания")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Ежедневная сводка около 9:00 и личные напоминания в каждом деле. Android может задержать доставку при энергосбережении.")
+                Text("Ежедневная сводка и личные напоминания. Android может задерживать доставку из-за ограничений телефона.")
                 Text(if(access.appEnabled)"Уведомления приложения разрешены" else "Уведомления приложения отключены",color=if(access.appEnabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
                 Text("Ежедневная сводка: "+channelLabel(access.daily),color=if(access.dailyAllowed)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                 Text("Личные напоминания: "+channelLabel(access.personal),color=if(access.personalAllowed)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment=Alignment.CenterVertically){Text("Ежедневная сводка",Modifier.weight(1f));Switch(checked=enabled,onCheckedChange={enabled=it;scope.launch{Reminders.setEnabled(context,it)}})}
+                if(enabled){
+                    OutlinedTextField(dailyTime,{dailyTime=it.take(5)},enabled=!savingTime,label={Text("Время ежедневной сводки")},singleLine=true,isError=dailyParsed==null,supportingText={Text("ЧЧ:ММ, например 08:30")},modifier=Modifier.fillMaxWidth().testTag("daily-reminder-time"))
+                    Button(enabled=dailyParsed!=null&&dailyParsed!=savedMinute&&!savingTime,onClick={
+                        val value=requireNotNull(dailyParsed)
+                        savingTime=true
+                        scope.launch{
+                            try{Reminders.setDailyMinute(context,value);savedMinute=value}
+                            catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){testMessage="Не удалось сохранить время."}
+                            finally{savingTime=false}
+                        }
+                    },modifier=Modifier.fillMaxWidth().testTag("daily-reminder-save")){Text("Сохранить время")}
+                }
+                if(!exact&&Build.VERSION.SDK_INT>=31){
+                    Text("Для более точной доставки можно дать дополнительное разрешение Android. Обычные уведомления работают и без него.",style=MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick={if(!Reminders.requestExact(context))testMessage="Открой в настройках Android раздел «Будильники и напоминания»."},modifier=Modifier.fillMaxWidth()){Text("Повысить точность напоминаний")}
+                }
                 Row(verticalAlignment=Alignment.CenterVertically){Text(if(locked)"Названия скрыты защитой PIN" else "Скрывать названия в уведомлениях",Modifier.weight(1f));Switch(checked=hideDetails,enabled=!locked,onCheckedChange={hideDetails=it;scope.launch{Reminders.setHideDetails(context,it)}})}
                 if(!access.appEnabled)OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)else Reminders.openSettings(context)}){Text("Разрешить уведомления")}
                 OutlinedButton(onClick={Reminders.openSettings(context)}){Text("Настройки телефона")}

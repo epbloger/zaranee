@@ -26,7 +26,6 @@ class MainActivity : FragmentActivity() {
         unlocked=!LockStore.enabled(this)
         updateProtection()
         val db=DatabaseHolder.get(application)
-        Reminders.schedule(this)
         setContent {
             val holder=rememberSaveableStateHolder()
             val gateway=rememberDocumentGateway()
@@ -39,6 +38,10 @@ class MainActivity : FragmentActivity() {
     private fun updateProtection(){
         if(LockStore.enabled(this))window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+    override fun onResume(){
+        super.onResume()
+        Reminders.schedule(this)
     }
     override fun onStop(){
         super.onStop()
