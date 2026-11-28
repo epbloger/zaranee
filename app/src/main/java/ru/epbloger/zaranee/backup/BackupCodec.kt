@@ -4,6 +4,10 @@ import android.util.AtomicFile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Required
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.encodeToStream
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.ExperimentalSerializationApi
+import ru.epbloger.zaranee.domain.BackupPayload
 import ru.epbloger.zaranee.data.*
 import java.io.File
 import java.io.InputStream
@@ -19,19 +23,22 @@ data class BackupSnapshot(@Required val tasks:List<Task> = emptyList(),@Required
     fun normalized()=copy(tasks=tasks.sortedBy{it.id},completions=completions.sortedBy{it.id},assets=assets.sortedBy{it.id},readings=readings.sortedBy{it.id},attachments=attachments.sortedBy{it.id},attachmentChunks=attachmentChunks.sortedWith(compareBy<AttachmentChunk>{it.attachmentId}.thenBy{it.part}))
 }
 @Serializable private data class Envelope(val version:Int,val sha256:String,val payload:String)
+@OptIn(ExperimentalSerializationApi::class)
 object BackupCodec {
-    const val MAX_BYTES=32*1024*1024
+    const val MAX_BYTES=BackupPayload.MAX_BYTES
     private val json=Json{encodeDefaults=true;ignoreUnknownKeys=false}
     private fun hash(payload:String)=MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8)).joinToString(""){ "%02x".format(it.toInt() and 255) }
     fun encode(snapshot:BackupSnapshot):ByteArray {
         validate(snapshot)
-        val payload=json.encodeToString(BackupSnapshot.serializer(),snapshot.normalized())
-        val bytes=json.encodeToString(Envelope.serializer(),Envelope(1,hash(payload),payload)).toByteArray(Charsets.UTF_8)
-        require(bytes.size<=MAX_BYTES)
-        return bytes
+        val normalized=snapshot.normalized()
+        return BackupPayload.encode{stream->json.encodeToStream(BackupSnapshot.serializer(),normalized,stream)}
     }
     fun decode(bytes:ByteArray):BackupSnapshot {
         require(bytes.isNotEmpty()&&bytes.size<=MAX_BYTES)
+        if(BackupPayload.matches(bytes))return BackupPayload.decode(bytes){stream->
+            json.decodeFromStream(BackupSnapshot.serializer(),stream)
+        }.also(::validate)
+        // Legacy JSON envelope (version 1), including previously encrypted exports.
         val envelope=json.decodeFromString(Envelope.serializer(),bytes.decodeToString(throwOnInvalidSequence=true))
         require(envelope.version==1&&envelope.sha256==hash(envelope.payload)){"Backup version or checksum mismatch"}
         return json.decodeFromString(BackupSnapshot.serializer(),envelope.payload).also(::validate)

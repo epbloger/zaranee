@@ -77,7 +77,7 @@ class BackupSession:ViewModel(){
         }
     }
     val pickerFailure={session.message="Не удалось открыть выбор файла. Попробуй ещё раз."}
-    val export=rememberDocumentRequest("backup-plain:"+dataEpoch,ActivityResultContracts.CreateDocument("application/json"),onFailure=pickerFailure){uri->
+    val export=rememberDocumentRequest("backup-plain:"+dataEpoch,ActivityResultContracts.CreateDocument("application/octet-stream"),onFailure=pickerFailure){uri->
         if(uri!=null)operation("Резервная копия сохранена. Храни её в безопасном месте."){
             val snapshot=dao.snapshot()
             withContext(Dispatchers.IO){val bytes=BackupCodec.encode(snapshot);try{writeVerified(context.contentResolver,uri,bytes)}finally{bytes.fill(0)}}
@@ -110,7 +110,7 @@ class BackupSession:ViewModel(){
         Text("Файл проверяется при сохранении. Храни его отдельно от телефона.",style=MaterialTheme.typography.bodySmall)
         Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Text("Защищённая копия шифруется паролем. Обычная копия содержит открытые личные данные — храни её в безопасном месте.",Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSecondaryContainer)}
         Button(enabled=!busy,onClick={password="";repeatPassword="";protectExport=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Создать защищённую копию")}
-        OutlinedButton(enabled=!busy,onClick={export("zaranee-"+LocalDate.now()+".json")},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Копия без пароля")}
+        OutlinedButton(enabled=!busy,onClick={export("zaranee-"+LocalDate.now()+".zrb")},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Копия без пароля")}
         OutlinedButton(enabled=!busy,onClick={importFile(arrayOf("application/json","application/octet-stream","text/plain"))},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Восстановить из файла")}
         if(safetyExists)OutlinedButton(enabled=!busy,onClick={operation{session.pending=withContext(Dispatchers.IO){BackupCodec.readSafety(safetyFile)}}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Восстановить предыдущие данные")}
         if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Операция выполняется. Можно свернуть приложение; переходы внутри приложения временно недоступны.",style=MaterialTheme.typography.bodySmall)}

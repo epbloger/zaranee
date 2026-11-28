@@ -82,7 +82,7 @@ class DataSafetyTest{
         assertEquals(original,dao.snapshot())
         assertFalse(safety.exists())
         val bytes=BackupCodec.encode(original).copyOf()
-        bytes[bytes.lastIndex]=0
+        bytes[bytes.lastIndex]=(bytes.last().toInt() xor 1).toByte()
         assertTrue(runCatching{BackupCodec.decode(bytes)}.isFailure)
         assertEquals(original,dao.snapshot())
     }
@@ -323,5 +323,26 @@ class DataSafetyTest{
         assertEquals(original,dao.get(t.id))
         assertEquals(history,dao.snapshot().completions)
         assertEquals(2,dao.snapshot().tasks.size)
+    }
+
+    @Test fun legacyJsonAndProtectedCopiesRemainReadable():Unit=runBlocking{
+        dao.insert(task())
+        val original=dao.snapshot().normalized()
+        val json=kotlinx.serialization.json.Json{encodeDefaults=true}
+        val payload=json.encodeToString(BackupSnapshot.serializer(),original)
+        val digest=java.security.MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
+        val legacy=kotlinx.serialization.json.JsonObject(mapOf(
+            "version" to kotlinx.serialization.json.JsonPrimitive(1),
+            "sha256" to kotlinx.serialization.json.JsonPrimitive(digest),
+            "payload" to kotlinx.serialization.json.JsonPrimitive(payload)
+        )).toString().toByteArray(Charsets.UTF_8)
+        val key="test-password".toCharArray()
+        try{
+            assertEquals(original,BackupCodec.decode(legacy).normalized())
+            assertEquals(original,BackupCodec.decode(BackupEncryption.decrypt(BackupEncryption.encrypt(legacy,key),key)).normalized())
+            val modern=BackupCodec.encode(original)
+            assertTrue(BackupPayload.matches(modern))
+            assertEquals(original,BackupCodec.decode(BackupEncryption.decrypt(BackupEncryption.encrypt(modern,key),key)).normalized())
+        }finally{key.fill(' ')}
     }
 }
