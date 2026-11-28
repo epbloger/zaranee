@@ -87,6 +87,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         var deleteId by rememberSaveable{mutableStateOf<String?>(null)}
         var deleteRevision by rememberSaveable{mutableLongStateOf(-1L)}
         var moveRevision by rememberSaveable{mutableLongStateOf(-1L)}
+        var moveEpoch by rememberSaveable{mutableLongStateOf(-1L)}
         var skipRevision by rememberSaveable{mutableLongStateOf(-1L)}
         var checklistRevision by rememberSaveable{mutableLongStateOf(-1L)}
         var savingTask by remember{mutableStateOf(false)}
@@ -124,7 +125,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                         item{OutlinedTextField(query,{query=it.take(200)},label={Text("Поиск дел")},leadingIcon={Icon(Icons.Default.Search,null)},modifier=Modifier.fillMaxWidth(),singleLine=true)}
                         item{FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Все","Сегодня","Готово","Пауза").forEach{v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(v)})}}}
                         if(visible.isEmpty())item{Text(if(tasks.isEmpty())"Добавь первое дело — например, замену фильтра." else "Здесь пока нет дел.")}
-                        items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},lastCompleted=lastByTask[t.id],onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
+                        items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},lastCompleted=lastByTask[t.id],onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveEpoch=Reminders.epoch(context);moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
                     }
                     4->{item{Text("История",style=MaterialTheme.typography.headlineMedium);if(historyId!=null)TextButton(onClick={historyId=null}){Text("Показать всю историю")}};val shown=history.filter{historyId==null||it.taskId==historyId};item{HistoryExport(dao,historyId,shown.isNotEmpty())};if(shown.isEmpty())item{Text("Здесь появятся выполненные дела.")};items(shown,key={it.id}){c->HistoryCard(c,c.assetId?.let{assetsById[it]})}}
                     3->{item{StatisticsPanel(history,assets,today)}}
@@ -140,8 +141,22 @@ private fun status(t:Task,today:LocalDate):String = when {
         val moving=tasks.firstOrNull{it.id==moveId}
         if(moving!=null)key(moving.id){
             MoveDateDialog(moving,today,onClose={moveId=null},onSave={date->
+                val revision=moveRevision
+                val epoch=moveEpoch
                 moveId=null
-                runAction{if(dao.move(moving.id,moveRevision,date))snack.showSnackbar("Срок изменён")else snack.showSnackbar("Дело уже изменилось. Открой его заново.")}
+                runAction{
+                    val receipt=Reminders.withDataLock{
+                        if(Reminders.epoch(context)==epoch)dao.moveWithUndo(moving.id,revision,date) else null
+                    }
+                    if(receipt==null)snack.showSnackbar("Дело уже изменилось. Открой его заново.")
+                    else if(snack.showSnackbar("Срок изменён",actionLabel="Отменить",duration=SnackbarDuration.Long)==SnackbarResult.ActionPerformed){
+                        val undone=Reminders.withDataLock{
+                            Reminders.epoch(context)==epoch&&dao.undoMove(receipt)
+                        }
+                        if(!undone)snack.showSnackbar("Дело уже изменено. Отмена недоступна.")
+                        else snack.showSnackbar("Прежний срок восстановлен.")
+                    }
+                }
             })
         }
         val skipping=tasks.firstOrNull{it.id==skipId}

@@ -220,11 +220,30 @@ abstract class TaskDao {
         if(t.revision!=expectedRevision) return false
         update(t.copy(deleted=deleted,revision=DataBounds.revision(t.revision)));return true
     }
-    @Transaction open suspend fun move(id:String,expectedRevision:Long,date:LocalDate):Boolean {
-        val t=get(id) ?: return false
-        if(t.deleted || t.closed || t.paused || t.strictDeadline || t.due==null || t.revision!=expectedRevision) return false
-        DataBounds.date(date)
-        update(t.copy(due=date.toString(),originalDue=t.originalDue?:t.due,revision=DataBounds.revision(t.revision)));return true
+    private fun movable(t:Task):Boolean = !t.deleted&&!t.closed&&!t.paused&&!t.strictDeadline&&t.due!=null
+    private fun moveState(t:Task)=MoveState(t.id,requireNotNull(t.due),t.originalDue,t.revision,t.occurrence)
+    private fun withMoveState(t:Task,state:MoveState)=t.copy(due=state.due,originalDue=state.originalDue,revision=state.revision,occurrence=state.occurrence)
+    private suspend fun performMove(id:String,expectedRevision:Long,date:LocalDate):MoveReceipt? {
+        val t=get(id)?:return null
+        if(!movable(t)||t.revision!=expectedRevision)return null
+        val receipt=MovePolicy.move(moveState(t),date)?:return null
+        val next=withMoveState(t,receipt.after)
+        validateLink(next)
+        update(next)
+        return receipt
+    }
+    @Transaction open suspend fun move(id:String,expectedRevision:Long,date:LocalDate):Boolean =
+        performMove(id,expectedRevision,date)!=null
+    @Transaction open suspend fun moveWithUndo(id:String,expectedRevision:Long,date:LocalDate):MoveReceipt? =
+        performMove(id,expectedRevision,date)
+    @Transaction open suspend fun undoMove(receipt:MoveReceipt):Boolean {
+        val t=get(receipt.after.id)?:return false
+        if(!movable(t))return false
+        val state=MovePolicy.undo(moveState(t),receipt)?:return false
+        val next=withMoveState(t,state)
+        validateLink(next)
+        update(next)
+        return true
     }
     @Transaction open suspend fun toggleStep(id:String,expectedRevision:Long,index:Int):Boolean{
         val t=get(id)?:return false

@@ -250,4 +250,35 @@ class DataSafetyTest{
             assertEquals(original,dao.snapshot())
         }finally{blocked.delete()}
     }
+
+    @Test fun moveUndoRestoresOnlyOriginalTaskAndRejectsStaleReceipt():Unit=runBlocking{
+        val a=task()
+        val b=task("Другое дело")
+        dao.insert(a);dao.insert(b)
+        val initial=dao.snapshot().normalized()
+        assertNull(dao.moveWithUndo(a.id,0,today))
+        assertEquals(initial,dao.snapshot().normalized())
+        val receipt=requireNotNull(dao.moveWithUndo(a.id,0,today.plusDays(1)))
+        assertEquals(today.toString(),dao.get(a.id)!!.originalDue)
+        assertEquals(1L,dao.get(a.id)!!.occurrence)
+        assertTrue(dao.undoMove(receipt))
+        assertEquals(a.copy(revision=2,occurrence=2),dao.get(a.id))
+        assertEquals(b,dao.get(b.id))
+        assertFalse(dao.undoMove(receipt))
+        val next=requireNotNull(dao.moveWithUndo(a.id,2,today.plusDays(2)))
+        assertNotNull(dao.complete(a.id,3,today))
+        val completed=dao.snapshot().normalized()
+        assertFalse(dao.undoMove(next))
+        assertEquals(completed,dao.snapshot().normalized())
+    }
+
+    @Test fun returningToOriginalDateClearsTemporaryOverride():Unit=runBlocking{
+        val a=task();dao.insert(a)
+        assertTrue(dao.move(a.id,0,today.plusDays(1)))
+        val receipt=requireNotNull(dao.moveWithUndo(a.id,1,today))
+        assertNull(dao.get(a.id)!!.originalDue)
+        assertTrue(dao.undoMove(receipt))
+        assertEquals(today.plusDays(1).toString(),dao.get(a.id)!!.due)
+        assertEquals(today.toString(),dao.get(a.id)!!.originalDue)
+    }
 }
