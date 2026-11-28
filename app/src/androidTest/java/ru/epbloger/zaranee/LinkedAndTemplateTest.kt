@@ -74,4 +74,27 @@ class LinkedAndTemplateTest{
         assertEquals(LocalDate.of(2028,2,29),Schedule.next(a.rule(),LocalDate.parse(a.due),LocalDate.of(2027,2,28)))
     }
 
+    @Test fun generatedFollowUpAndPersonalTemplateSurviveClearAndRestore()=runBlocking{
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val db=Room.inMemoryDatabaseBuilder(context,ZaraneeDb::class.java).build()
+        val safety=File(context.cacheDir,"linked-restore-"+UUID.randomUUID()+".json")
+        try{
+            val dao=db.tasks();val today=LocalDate.now()
+            val source=Task(title="Заказать",mode=Mode.ONCE.name,anchor=today.toString(),interval=1,unit="DAY",due=today.toString(),followUpTitle="Установить",followUpDays=2)
+            dao.insert(source)
+            assertTrue(dao.savePersonalTemplate(source.id,0))
+            val completion=requireNotNull(dao.complete(source.id,0,today))
+            val before=dao.snapshot().normalized()
+            val bytes=BackupCodec.encode(before)
+            dao.replaceAll(BackupSnapshot(),safety)
+            assertEquals(BackupSnapshot(),dao.snapshot())
+            dao.replaceAll(BackupCodec.decode(bytes),safety)
+            assertEquals(before,dao.snapshot().normalized())
+            assertTrue(dao.undo(completion))
+            assertNull(dao.get(FollowUpPolicy.taskId(completion)))
+            assertEquals(1,dao.snapshot().personalTemplates.size)
+            assertEquals(source.due,dao.get(source.id)?.due)
+        }finally{db.close();safety.delete()}
+    }
+
 }

@@ -1,6 +1,7 @@
 package ru.epbloger.zaranee
 
 import androidx.compose.ui.test.*
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,6 +17,7 @@ import ru.epbloger.zaranee.ui.ZaraneeApp
 class UserFlowTest{
     private val compose=createComposeRule()
     private lateinit var db:ZaraneeDb
+    private val incoming=mutableStateOf<String?>(null)
     // The database must outlive the Compose rule, including disposal of Room Flow collectors.
     private val databaseResource=object:org.junit.rules.ExternalResource(){
         override fun before(){
@@ -28,7 +30,8 @@ class UserFlowTest{
     }
     @get:Rule val rules:org.junit.rules.RuleChain=org.junit.rules.RuleChain.outerRule(databaseResource).around(compose)
     @Before fun setUp(){
-        compose.setContent{ZaraneeApp(db.tasks())}
+        incoming.value=null
+        compose.setContent{ZaraneeApp(db.tasks(),incomingText=incoming.value,onIncomingConsumed={incoming.value=null})}
     }
     private fun clickAdd(tag:String){
         compose.onNodeWithText("Добавить дело",useUnmergedTree=true).assertIsDisplayed()
@@ -270,4 +273,24 @@ class UserFlowTest{
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==2}}
         assertEquals(setOf("Мастерская"),runBlocking{db.tasks().snapshot().tasks.map{it.category}.toSet()})
     }
+    @Test fun sharedTextRemainsDraftUntilExplicitSave(){
+        compose.onNodeWithText("Пропустить").performClick()
+        compose.runOnIdle{incoming.value="Заменить фильтр каждые 30 дней"}
+        compose.onNodeWithText("Добавить полученный текст?").assertIsDisplayed()
+        compose.onNodeWithText("Отмена",substring=false).performClick()
+        assertTrue(runBlocking{db.tasks().snapshot().tasks.isEmpty()})
+        compose.runOnIdle{incoming.value="Заменить фильтр каждые 30 дней"}
+        compose.onNodeWithText("Открыть дело",substring=false).performClick()
+        compose.onNodeWithTag("task-title").assertTextContains("Заменить фильтр каждые 30 дней")
+        assertTrue(runBlocking{db.tasks().snapshot().tasks.isEmpty()})
+        compose.onNodeWithTag("task-apply-suggestion").performClick()
+        compose.onNodeWithTag("task-save").assertIsEnabled().performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
+        val task=runBlocking{db.tasks().snapshot().tasks.single()}
+        assertEquals("Заменить фильтр",task.title)
+        assertEquals(30,task.interval)
+        assertEquals("DAY",task.unit)
+        assertTrue(runBlocking{db.tasks().snapshot().completions.isEmpty()})
+    }
+
 }
