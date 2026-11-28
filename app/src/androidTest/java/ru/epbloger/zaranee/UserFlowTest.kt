@@ -21,6 +21,7 @@ class UserFlowTest{
         override fun before(){
             val context=InstrumentationRegistry.getInstrumentation().targetContext
             context.getSharedPreferences("tutorial",0).edit().clear().commit()
+            context.getSharedPreferences("task_pins",0).edit().clear().commit()
             db=Room.inMemoryDatabaseBuilder(context,ZaraneeDb::class.java).build()
         }
         override fun after(){db.close()}
@@ -211,5 +212,27 @@ class UserFlowTest{
         assertEquals("RELATIVE",task.mode)
         assertEquals(1,task.interval)
         assertEquals("DAY",task.unit)
+    }
+
+    @Test fun pinAndUnpinDoesNotChangeTaskData(){
+        compose.onNodeWithText("Пропустить").performClick()
+        clickAdd("main-add-task")
+        compose.onNodeWithTag("task-title").performTextInput("Важное дело")
+        compose.onNodeWithTag("task-save").performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
+        val before=runBlocking{db.tasks().snapshot().normalized()}
+        compose.onNodeWithTag("main-list").performScrollToNode(hasContentDescription("Другие действия"))
+        compose.onNodeWithContentDescription("Другие действия").performClick()
+        compose.onNodeWithText("Закрепить").performClick()
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("task-pinned"))
+        compose.onNodeWithTag("task-pinned").assertIsDisplayed()
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        assertEquals(setOf(before.tasks.single().id),ru.epbloger.zaranee.ui.TaskPinStore.read(context))
+        compose.onNodeWithTag("main-list").performScrollToNode(hasContentDescription("Другие действия"))
+        compose.onNodeWithContentDescription("Другие действия").performClick()
+        compose.onNodeWithText("Открепить").performClick()
+        compose.onNodeWithTag("task-pinned").assertDoesNotExist()
+        assertTrue(ru.epbloger.zaranee.ui.TaskPinStore.read(context).isEmpty())
+        assertEquals(before,runBlocking{db.tasks().snapshot().normalized()})
     }
 }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import ru.epbloger.zaranee.domain.Money
 import ru.epbloger.zaranee.domain.AssetDraft
+import ru.epbloger.zaranee.domain.TaskProgress
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -37,7 +38,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     val reading=a.reading?:return null
     val base=t.counterBase?:return null
     val step=t.counterStep?:return null
-    val remaining=(step-(reading-base)).coerceAtLeast(0)
+    val remaining=TaskProgress.counterRemaining(base,step,reading)?:return null
     return if(remaining==0L)"Пора обслужить · по счётчику" else "Осталось $remaining ${a.counterUnit}"
 }
 @Composable internal fun CalendarPanel(tasks:List<Task>,assets:List<Asset>,today:LocalDate,onTask:(String)->Unit){

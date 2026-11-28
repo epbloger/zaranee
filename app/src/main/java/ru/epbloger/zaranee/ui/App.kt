@@ -108,7 +108,8 @@ private fun status(t:Task,today:LocalDate):String = when {
         LaunchedEffect(Unit){while(true){today=LocalDate.now();kotlinx.coroutines.delay(60_000)}}
         val assetsById=remember(assets){assets.associateBy{it.id}}
         val tasksById=remember(tasks){tasks.associateBy{it.id}}
-        val searchIndex=remember(tasks,assetsById,today){TaskSearchIndex(tasks.map{t->SearchTask(t.id,t.title,t.category,t.notes,t.due,t.priority,t.closed,t.paused,counterDue(t,t.assetId?.let{assetsById[it]}))},today.toString())}
+        val pinnedTasks=TaskPinStore.rememberPins(context)
+        val searchIndex=remember(tasks,assetsById,today,pinnedTasks){TaskSearchIndex(tasks.map{t->SearchTask(t.id,t.title,t.category,t.notes,t.due,t.priority,t.closed,t.paused,counterDue(t,t.assetId?.let{assetsById[it]}))},today.toString(),pinnedTasks)}
         val visible=remember(searchIndex,query,filter,categoryFilter,tasksById){searchIndex.find(query,filter,categoryFilter).mapNotNull{tasksById[it]}}
         val listStates=List(10){index->key(index){rememberLazyListState()}}
         val listState=listStates[tab.coerceIn(0,listStates.lastIndex)]
@@ -161,7 +162,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                             Text(if(tasks.isEmpty())"Добавь первое дело — например, замену фильтра." else "Здесь пока нет дел.")
                             if(query.isNotBlank()||categoryFilter!=null||filter!="Все")TextButton(onClick={query="";categoryFilter=null;filter="Все"}){Text("Сбросить фильтры")}
                         }
-                        items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},lastCompleted=lastByTask[t.id],onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveEpoch=Reminders.epoch(context);moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onCopy={if(!copying){copyId=t.id;copyRevision=t.revision;copyEpoch=Reminders.epoch(context)}},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
+                        items(visible,key={it.id}){t->TaskCard(t,today,asset=t.assetId?.let{assetsById[it]},lastCompleted=lastByTask[t.id],pinned=t.id in pinnedTasks,onPin={TaskPinStore.toggle(context,t.id)},onDone={if(t.checklistComplete())finishTask(t)else {checklistRevision=t.revision;confirmChecklistId=t.id}},onToggleStep={index->runAction{dao.toggleStep(t.id,t.revision,index)}},onMove={moveRevision=t.revision;moveEpoch=Reminders.epoch(context);moveId=t.id},onEdit={editId=t.id;newAssetId=null;templateId=null;editor=true},onCopy={if(!copying){copyId=t.id;copyRevision=t.revision;copyEpoch=Reminders.epoch(context)}},onDelete={deleteRevision=t.revision;deleteId=t.id},onDetails=if(!t.closed&&!t.paused){{detailRevision=t.revision;detailsId=t.id}}else null,onHistory={historyId=t.id;tab=4},onPause={runAction{dao.setPaused(t.id,t.revision,!t.paused)}},onSkip=if(t.due!=null&&t.counterStep==null&&!t.closed&&!t.paused){{skipRevision=t.revision;skipId=t.id}}else null)}
                     }
                     4->{item{Text("История",style=MaterialTheme.typography.headlineMedium);if(historyId!=null)TextButton(onClick={historyId=null}){Text("Показать всю историю")}};val shown=history.filter{historyId==null||it.taskId==historyId};item{HistoryExport(dao,historyId,shown.isNotEmpty())};if(shown.isEmpty())item{Text("Здесь появятся выполненные дела.")};items(shown,key={it.id}){c->
                         HistoryCard(c,c.assetId?.let{assetsById[it]},onUndo=if(tasksById[c.taskId]?.canUndoCompletion(c)==true){{undoHistoryEpoch=Reminders.epoch(context);undoHistoryId=c.id}}else null)
@@ -281,12 +282,23 @@ private fun status(t:Task,today:LocalDate):String = when {
         }
     }
 }
-@Composable private fun TaskCard(t:Task,today:LocalDate,asset:Asset?=null,lastCompleted:String?=null,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onPause:(()->Unit)?=null,onSkip:(()->Unit)?=null,onDetails:(()->Unit)?=null,onHistory:(()->Unit)?=null,onToggleStep:((Int)->Unit)?=null,onCopy:(()->Unit)?=null){
+@Composable private fun TaskCard(t:Task,today:LocalDate,asset:Asset?=null,lastCompleted:String?=null,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onPause:(()->Unit)?=null,onSkip:(()->Unit)?=null,onDetails:(()->Unit)?=null,onHistory:(()->Unit)?=null,onToggleStep:((Int)->Unit)?=null,onCopy:(()->Unit)?=null,pinned:Boolean=false,onPin:(()->Unit)?=null){
     val dark=MaterialTheme.colorScheme.surface.luminance()<0.5f;val overdue=t.due?.let{it<today.toString()}==true&&!t.closed&&!t.paused
+    val indicator=if(t.closed||t.paused)null else TaskProgress.nearest(TaskProgress.date(lastCompleted?.let(LocalDate::parse),t.due?.let(LocalDate::parse),today),TaskProgress.counter(t.counterBase,t.counterStep,asset?.reading))
     Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        if(pinned)Text("Закреплено",modifier=Modifier.testTag("task-pinned"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
         Text(t.title,style=MaterialTheme.typography.titleMedium);Text(status(t,today),color=if(overdue)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface);Text(if(t.category=="Без категории")"${t.minutes} мин" else "${t.category} · ${t.minutes} мин",style=MaterialTheme.typography.bodySmall)
         if(lastCompleted!=null)Text(TaskTiming.lastText(LocalDate.parse(lastCompleted),today){it.format(fmt)},modifier=Modifier.testTag("task-last-completed"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        if(asset!=null){Text(asset.title,style=MaterialTheme.typography.bodySmall);counterLabel(t,asset)?.let{Text(it,color=if(isDue(t,today,listOf(asset)))MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)}}
+        if(asset!=null){Text(asset.title,style=MaterialTheme.typography.bodySmall);counterLabel(t,asset)?.let{Text(it,color=if(!t.closed&&!t.paused&&counterDue(t,asset))MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)}}
+        indicator?.let{progress->
+            val tint=when{
+                progress.fraction>=1f->MaterialTheme.colorScheme.error
+                progress.fraction>=0.8f->if(dark)Color(0xFFFFD49C)else Color(0xFF956322)
+                else->MaterialTheme.colorScheme.primary
+            }
+            Text(if(progress.basis==TaskProgress.Basis.COUNTER)"Интервал по счётчику" else "Интервал с прошлого выполнения",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            LinearProgressIndicator(progress={progress.fraction},modifier=Modifier.fillMaxWidth().testTag("task-interval-progress"),color=tint)
+        }
         if(t.strictDeadline)Text("Строгий срок",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelMedium)
         if(t.priority==2)Text("Высокий приоритет",style=MaterialTheme.typography.labelMedium)
         if(t.notes.isNotBlank())Text(t.notes,maxLines=2,style=MaterialTheme.typography.bodySmall)
@@ -307,6 +319,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                     if(onDetails!=null)DropdownMenuItem(text={Text("Выполнить с деталями")},leadingIcon={Icon(Icons.Default.Check,null)},onClick={actions=false;onDetails()})
                     if(onHistory!=null)DropdownMenuItem(text={Text("История дела")},leadingIcon={Icon(Icons.Default.History,null)},onClick={actions=false;onHistory()})
                     DropdownMenuItem(text={Text("Редактировать")},leadingIcon={Icon(Icons.Default.Edit,null)},onClick={actions=false;onEdit()})
+                    if(onPin!=null)DropdownMenuItem(text={Text(if(pinned)"Открепить" else "Закрепить")},leadingIcon={Icon(Icons.Default.PushPin,null)},onClick={actions=false;onPin()})
                     if(onCopy!=null)DropdownMenuItem(text={Text("Создать копию")},leadingIcon={Icon(Icons.Default.ContentCopy,null)},onClick={actions=false;onCopy()})
                     if(!t.closed&&!t.paused&&onPause!=null)DropdownMenuItem(text={Text("Приостановить")},leadingIcon={Icon(Icons.Default.Pause,null)},onClick={actions=false;onPause()})
                     if(onSkip!=null)DropdownMenuItem(text={Text("Пропустить")},leadingIcon={Icon(Icons.Default.SkipNext,null)},onClick={actions=false;onSkip()})

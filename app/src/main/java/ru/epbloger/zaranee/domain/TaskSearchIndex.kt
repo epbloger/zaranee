@@ -2,10 +2,10 @@ package ru.epbloger.zaranee.domain
 
 /** Search keys and urgency are computed once per data/date snapshot, not inside the sort comparator. */
 data class SearchTask(val id:String,val title:String,val category:String,val notes:String,val due:String?,val priority:Int,val closed:Boolean,val paused:Boolean,val counterDue:Boolean)
-class TaskSearchIndex(tasks:List<SearchTask>,today:String){
+class TaskSearchIndex(tasks:List<SearchTask>,today:String,pinned:Set<String> = emptySet()){
     private data class Entry(val task:SearchTask,val key:String,val due:Boolean)
     private val rows=tasks.map{t->Entry(t,normalize(t.title+" "+t.category+" "+t.notes),!t.closed&&!t.paused&&(t.counterDue||t.due?.let{it<=today}==true))}
-        .sortedWith(compareByDescending<Entry>{it.due}.thenByDescending{it.task.priority}.thenBy{it.task.due?:"9999-12-31"}.thenBy{it.task.title}.thenBy{it.task.id})
+        .sortedWith(compareByDescending<Entry>{it.task.id in pinned}.thenByDescending{it.due}.thenByDescending{it.task.priority}.thenBy{it.task.due?:"9999-12-31"}.thenBy{it.task.title}.thenBy{it.task.id})
     val dueCount=rows.count{it.due}
     val categories=tasks.map{it.category}.distinct().sortedWith(compareBy<String>{normalize(it)}.thenBy{it})
     fun find(query:String,filter:String,category:String?=null):List<String>{
