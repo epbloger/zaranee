@@ -27,3 +27,18 @@ val MIGRATION_3_4=object:Migration(3,4){
         db.execSQL("ALTER TABLE completions ADD COLUMN scheduledMinute INTEGER")
     }
 }
+
+/** Add nullable goal, historical mark and asset metadata without changing existing records. */
+val MIGRATION_4_5=object:Migration(4,5){
+    override fun migrate(db:SupportSQLiteDatabase){
+        db.execSQL("ALTER TABLE tasks ADD COLUMN goalTarget INTEGER")
+        db.execSQL("ALTER TABLE tasks ADD COLUMN goalLabel TEXT")
+        db.execSQL("ALTER TABLE completions ADD COLUMN goalAmount INTEGER")
+        db.execSQL("ALTER TABLE completions ADD COLUMN goalLabel TEXT")
+        db.execSQL("ALTER TABLE completions ADD COLUMN goalPeriodUnit TEXT")
+        db.execSQL("ALTER TABLE completions ADD COLUMN markedMinute INTEGER")
+        db.execSQL("ALTER TABLE assets ADD COLUMN storagePlace TEXT")
+        db.execSQL("ALTER TABLE assets ADD COLUMN consumables TEXT")
+        db.execSQL("ALTER TABLE assets ADD COLUMN partNumber TEXT")
+    }
+}

@@ -385,6 +385,8 @@ class UserFlowTest{
         compose.onNodeWithTag("task-next").performClick()
         compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-preset-intraday"))
         compose.onNodeWithTag("task-preset-intraday").performClick()
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("slots-manual"))
+        compose.onNodeWithTag("slots-manual").performClick()
         compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("intraday-times"))
         compose.onNodeWithTag("intraday-times").performTextReplacement("08:00, 14:00, 20:00")
         compose.onNodeWithTag("task-save").assertIsEnabled().performClick()
@@ -394,11 +396,43 @@ class UserFlowTest{
         compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("intraday-check-480"))
         compose.onNodeWithTag("intraday-check-480").assertIsOff().performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==1}}
+        // Room invalidation and Compose state delivery are asynchronous. Require the actual checked UI, not only a committed row.
+        compose.waitUntil(10000){compose.onAllNodes(hasTestTag("intraday-check-480") and isOn()).fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("intraday-check-480").assertIsOn()
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("intraday-check-840"))
         compose.onNodeWithTag("intraday-check-840").assertIsOff()
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("intraday-check-1200"))
         compose.onNodeWithTag("intraday-check-1200").assertIsOff()
         assertEquals(task.id,runBlocking{db.tasks().snapshot().completions.single().taskId})
         assertEquals(480,runBlocking{db.tasks().snapshot().completions.single().scheduledMinute})
+    }
+
+    @Test fun flexibleGoalKeepsOneTaskAndUsesIndependentProgress(){
+        compose.onNodeWithText("Пропустить").performClick()
+        clickAdd("main-add-task")
+        compose.onNodeWithTag("task-title").performTextInput("Три тренировки")
+        compose.onNodeWithTag("task-next").performClick()
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-preset-goal"))
+        compose.onNodeWithTag("task-preset-goal").performClick()
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("goal-target"))
+        compose.onNodeWithTag("goal-target").performTextReplacement("3")
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("goal-period-WEEK"))
+        compose.onNodeWithTag("goal-period-WEEK").assertIsSelected()
+        compose.onNodeWithTag("task-save").assertIsEnabled().performClick()
+        compose.waitUntil(10000){runBlocking{db.tasks().snapshot().tasks.size==1}}
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("goal-add-one"))
+        compose.onNodeWithTag("goal-add-one").assertIsDisplayed().performClick()
+        compose.waitUntil(10000){runBlocking{db.tasks().snapshot().completions.singleOrNull()?.goalAmount==1}}
+        compose.waitUntil(10000){compose.onAllNodes(hasTestTag("goal-progress") and hasText("1 из 3 раз")).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("goal-progress").assertTextContains("1 из 3 раз")
+        assertEquals(1,runBlocking{db.tasks().snapshot().tasks.size})
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("day-view-1"))
+        compose.onNodeWithTag("day-view-1").performClick()
+        compose.onNodeWithText("План на завтра").assertExists()
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("day-view--1"))
+        compose.onNodeWithTag("day-view--1").performClick()
+        compose.onNodeWithText("Записи за день").assertExists()
+        assertEquals(1,runBlocking{db.tasks().snapshot().completions.size})
     }
 
 }

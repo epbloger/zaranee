@@ -55,10 +55,11 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
 @Composable internal fun HistoryCard(c:Completion,asset:Asset?,onUndo:(()->Unit)?=null){
     Card{Column(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
         Text(c.title,style=MaterialTheme.typography.titleMedium)
-        Text((if(c.skipped)"Пропущено " else "Выполнено ")+dateLabel(c.completed)+(c.scheduledMinute?.let{" · "+intradayTime(it)}?:""))
+        Text((if(c.goalAmount!=null)"Прогресс: +"+c.goalAmount+" "+c.goalLabel+" · " else if(c.skipped)"Пропущено " else "Выполнено ")+dateLabel(c.completed)+(c.scheduledMinute?.let{" · "+intradayTime(it)}?:""))
+        c.markedMinute?.let{Text("Отмечено в "+intradayTime(it),style=MaterialTheme.typography.bodySmall)}
         Text(c.category,style=MaterialTheme.typography.bodySmall)
         asset?.let{Text(it.title,style=MaterialTheme.typography.bodySmall)}
-        if(!c.skipped){
+        if(!c.skipped&&c.goalAmount==null){
             Text(if(c.actualMinutes!=null)"Затрачено: ${c.actualMinutes} мин" else "По оценке: ${c.minutes} мин")
             c.costMinor?.let{Text(Money.rubles(it),style=MaterialTheme.typography.titleMedium)}
             c.counterReading?.let{Text("Показание: $it "+asset?.counterUnit.orEmpty())}
@@ -77,10 +78,11 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     var assetsExpanded by remember{mutableStateOf(false)}
     val from=when(period){"Неделя"->today.minusDays((today.dayOfWeek.value-1).toLong());"Месяц"->today.withDayOfMonth(1);"Год"->today.withDayOfYear(1);else->null}
     val filtered=history.filter{(from==null||it.completed>=from.toString())&&it.completed<=today.toString()&&(category==null||it.category==category)&&(assetId==null||it.assetId==assetId)}
-    val done=filtered.filterNot{it.skipped}
+    val done=filtered.filter{!it.skipped&&it.goalAmount==null}
+    val goals=filtered.filter{it.goalAmount!=null}
     val scheduled=done.filter{it.scheduled!=null&&it.scheduledMinute==null}
     val timing=remember(scheduled){DeadlineStats.calculate(scheduled.map{DeadlineStats.Sample(LocalDate.parse(requireNotNull(it.scheduled)),LocalDate.parse(it.completed))})}
-    val overdue=tasks.count{it.intradayTimes==null&&!it.closed&&!it.paused&&!it.deleted&&it.due!=null&&it.due<today.toString()&&(category==null||it.category==category)&&(assetId==null||it.assetId==assetId)}
+    val overdue=tasks.count{!it.specialSchedule()&&!it.closed&&!it.paused&&!it.deleted&&it.due!=null&&it.due<today.toString()&&(category==null||it.category==category)&&(assetId==null||it.assetId==assetId)}
     var showTiming by rememberSaveable{mutableStateOf(false)}
     val costs=done.filter{it.costMinor!=null}
     val total=costs.sumOf{it.costMinor!!}
@@ -93,6 +95,7 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
         if(assets.isNotEmpty())Box{OutlinedButton(onClick={assetsExpanded=true},modifier=Modifier.fillMaxWidth()){Text(assets.firstOrNull{it.id==assetId}?.title?:"Все вещи")};DropdownMenu(expanded=assetsExpanded,onDismissRequest={assetsExpanded=false}){DropdownMenuItem(text={Text("Все вещи")},onClick={assetId=null;assetsExpanded=false});assets.forEach{a->DropdownMenuItem(text={Text(a.title)},onClick={assetId=a.id;assetsExpanded=false})}}}
         Row(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){Metric("Выполнено",done.size.toString(),Modifier.weight(1f));Metric("Вовремя",if(scheduled.isEmpty())"—" else "${scheduled.count{it.completed<=it.scheduled!!}*100/scheduled.size}%",Modifier.weight(1f))}
         Row(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){Metric("Расходы",if(costs.isEmpty())"—" else Money.rubles(total),Modifier.weight(1f));Metric("Пропущено",filtered.count{it.skipped}.toString(),Modifier.weight(1f))}
+        if(goals.isNotEmpty())Text("Записей прогресса целей: "+goals.size,style=MaterialTheme.typography.bodyMedium)
         TextButton(onClick={showTiming=!showTiming},modifier=Modifier.testTag("deadline-statistics")){Text(if(showTiming)"Скрыть соблюдение сроков" else "Подробнее о сроках")}
         if(showTiming)OutlinedCard{Column(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
             Text("Вовремя: "+timing.onTime+" · с опозданием: "+timing.late)

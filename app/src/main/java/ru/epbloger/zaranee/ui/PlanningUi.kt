@@ -16,7 +16,7 @@ import java.util.Locale
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun PlanningDialog(tasks:List<Task>,today:LocalDate,onClose:()->Unit,onApply:(List<PlannedMove>)->Unit){
     var capacity by rememberSaveable{mutableIntStateOf(60)}
-    val active=tasks.filter{it.intradayTimes==null&&!it.deleted&&!it.closed&&!it.paused&&it.due!=null}
+    val active=tasks.filter{!it.specialSchedule()&&!it.deleted&&!it.closed&&!it.paused&&it.due!=null}
     val inputs=active.map{t->val d=LocalDate.parse(t.due);PlanningItem(t.id,t.revision,d,LocalDate.parse(t.originalDue?:t.due),t.minutes,t.priority,t.flexDays,t.strictDeadline||t.counterStep!=null)}
     val result=remember(inputs,today,capacity){LoadPlanner.plan(today,capacity,inputs)}
     val titles=active.associate{it.id to it.title}

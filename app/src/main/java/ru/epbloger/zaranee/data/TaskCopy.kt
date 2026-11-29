@@ -11,9 +11,11 @@ internal fun Task.copyForNewTask(newId:String,today:LocalDate,reading:Long?):Tas
     val suffix=" (копия)"
     val baseline=counterStep?.let{step->requireNotNull(reading).also{DataBounds.counter(it,step)}}
     if(closed)require(mode==Mode.ONCE.name&&due==null&&counterStep==null)
+    val newAnchor=if(closed||specialSchedule())today.toString() else anchor
+    val seed=copy(anchor=newAnchor)
     return copy(id=newId,title=title.take(200-suffix.length)+suffix,
-        anchor=if(closed||intradayTimes!=null)today.toString() else anchor,
-        due=if(closed||intradayTimes!=null)today.toString() else due,
+        anchor=newAnchor,
+        due=if(closed)today.toString() else if(specialSchedule())seed.firstDate(today) else due,
         originalDue=if(closed)null else originalDue,
         revision=0,occurrence=0,deleted=false,closed=false,paused=false,checkedMask=0,counterBase=baseline)
 }

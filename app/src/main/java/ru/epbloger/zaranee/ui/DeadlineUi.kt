@@ -26,14 +26,15 @@ import java.util.Locale
 }
 
 @Composable internal fun TaskDeadline(task:Task,today:LocalDate,asset:Asset?){
-    val due=(if(task.intradayTimes!=null)maxOf(task.anchor,today.toString())else task.due)?.let(LocalDate::parse)
+    val due=(if(task.goalTarget!=null)task.goalPeriod(today).end.toString()else if(task.intradayTimes!=null)task.dailyDate(today)?.toString()else task.due)?.let(LocalDate::parse)
     val delta=due?.let{ChronoUnit.DAYS.between(today,it)}
     val reached=TaskProgress.counterRemaining(task.counterBase,task.counterStep,asset?.reading)==0L
     val active=!task.closed&&!task.paused
     val text=when{
         task.closed->"Завершено"
         task.paused->"На паузе"
-        task.intradayTimes!=null->"Каждый день · "+task.dailySlots().size+" раза"
+        task.goalTarget!=null->"Цель: "+task.goalTarget+" "+task.goalLabel
+        task.intradayTimes!=null->"По времени · "+task.dailySlots().size+" раза"
         delta!=null&&delta<0->"Просрочено на "+TaskTiming.days(-delta)
         delta==0L->"Срок сегодня"
         reached->"Пора обслужить"

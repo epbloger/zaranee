@@ -45,10 +45,15 @@ object IntradaySchedule {
         require(firstMinute in 0..1439 && hours in 1..23)
         return validate(generateSequence(firstMinute) { it + hours * 60 }.takeWhile { it < 1440 }.toList())
     }
+    fun nextDay(start:LocalDate,from:LocalDate,weekdays:Set<Int> = emptySet()):LocalDate? {
+        require(weekdays.all{it in 1..7})
+        val day=maxOf(start,from)
+        return (0L..6L).asSequence().map{day.plusDays(it)}.firstOrNull{it<=DataBounds.latest&&(weekdays.isEmpty()||it.dayOfWeek.value in weekdays)}
+    }
     /** A checked slot never consumes any of the other slots on the same day. */
-    fun events(minutes: List<Int>, start: LocalDate, day: LocalDate, now: Instant, zone: ZoneId, marks: Collection<Mark>): List<Event> {
+    fun events(minutes: List<Int>, start: LocalDate, day: LocalDate, now: Instant, zone: ZoneId, marks: Collection<Mark>, weekdays:Set<Int> = emptySet()): List<Event> {
         val times = validate(minutes)
-        if (day < start) return emptyList()
+        if (nextDay(start,day,weekdays)!=day) return emptyList()
         val dayMarks = marks.filter { it.slot.date == day }.associateBy { it.slot.minute }
         require(dayMarks.size == marks.count { it.slot.date == day })
         val today = now.atZone(zone).toLocalDate()
@@ -64,13 +69,14 @@ object IntradaySchedule {
         }
     }
     /** Schedule the next unmarked occurrence; past days never produce a burst of notifications. */
-    fun nextFuture(minutes: List<Int>, start: LocalDate, now: Instant, zone: ZoneId, marks: Collection<Mark>): Slot? {
+    fun nextFuture(minutes: List<Int>, start: LocalDate, now: Instant, zone: ZoneId, marks: Collection<Mark>, weekdays:Set<Int> = emptySet()): Slot? {
         val today = now.atZone(zone).toLocalDate()
-        val day = maxOf(start, today)
+        val day = nextDay(start,today,weekdays)?:return null
         if (day.year !in 1900..9999) return null
-        val pending = events(minutes, start, day, now, zone, marks).filter { it.status == Status.UPCOMING }.minByOrNull { it.slot.target(zone) }
+        val pending = events(minutes, start, day, now, zone, marks,weekdays).filter { it.status == Status.UPCOMING }.minByOrNull { it.slot.target(zone) }
         if (pending != null) return pending.slot
         if (day == LocalDate.of(9999, 12, 31)) return null
-        return events(minutes, start, day.plusDays(1), now, zone, marks).filter { it.status == Status.UPCOMING }.minByOrNull { it.slot.target(zone) }?.slot
+        val next=nextDay(start,day.plusDays(1),weekdays)?:return null
+        return events(minutes, start, next, now, zone, marks,weekdays).filter { it.status == Status.UPCOMING }.minByOrNull { it.slot.target(zone) }?.slot
     }
 }

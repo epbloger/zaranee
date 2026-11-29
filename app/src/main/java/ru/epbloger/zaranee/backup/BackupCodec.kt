@@ -14,6 +14,8 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.time.LocalDate
 import ru.epbloger.zaranee.domain.DataBounds
+import ru.epbloger.zaranee.domain.GoalPeriod
+import ru.epbloger.zaranee.domain.UnitOfTime
 import ru.epbloger.zaranee.domain.FileIntegrity
 import ru.epbloger.zaranee.domain.Mode
 import ru.epbloger.zaranee.domain.TaskStateBounds
@@ -75,7 +77,7 @@ object BackupCodec {
         val parts=s.attachmentChunks.groupBy{it.attachmentId}
         for(file in s.attachments){require(file.assetId in assetMap);ru.epbloger.zaranee.domain.AttachmentData.validate(file,parts[file.id].orEmpty())}
         for(a in s.assets){
-            title(a.title);require(a.id.length<=119);date(a.purchaseDate);date(a.warrantyUntil)
+            title(a.title);require(listOf(a.storagePlace,a.consumables,a.partNumber).all{it==null||it.length<=200});require(a.id.length<=119);date(a.purchaseDate);date(a.warrantyUntil)
             require(a.revision>=0 && (a.reading==null||a.reading>=0) && (a.counterUnit.isBlank()==(a.reading==null)))
             require(a.purchaseDate==null||a.warrantyUntil==null||a.warrantyUntil>=a.purchaseDate)
             require(a.counterUnit.length<=40&&a.model.length<=200&&a.serial.length<=200&&a.notes.length<=2000&& (a.purchaseCostMinor==null||a.purchaseCostMinor in 0..999999999999L))
@@ -85,7 +87,7 @@ object BackupCodec {
             require(t.minutes in 1..1440&&t.revision>=0&&t.occurrence in 0..t.revision&&t.category.length in 1..100)
             require(t.weekdays.isEmpty()||t.weekdays.split(",").all{it.toIntOrNull() in 1..7})
             TaskStateBounds.validate(t.rule(),t.due,t.closed,t.counterStep,t.originalDue)
-            t.validateIntraday()
+            t.validateIntraday();t.validateGoal()
             ReminderStages.validate(t.reminderMinute,t.reminderLeadDays,t.reminderExtraDays)
             FollowUpPolicy.validate(t.followUpTitle,t.followUpDays)
             require(t.priority in 0..2&&t.flexDays in 0..30&&(!t.strictDeadline||t.flexDays==0)&&t.notes.length<=2000)
@@ -104,6 +106,8 @@ object BackupCodec {
         for(c in s.completions){
             val task=requireNotNull(taskMap[c.taskId])
             title(c.title);date(c.completed);date(c.scheduled);date(c.nextDue)
+            require(c.markedMinute==null||!c.skipped&&c.markedMinute in 0..1439)
+            if(c.goalAmount!=null){require(c.goalAmount in 1..GoalPeriod.MAX_TARGET&&!c.goalLabel.isNullOrBlank()&&c.goalLabel.length<=40&&c.goalPeriodUnit in setOf("DAY","WEEK","MONTH")&&c.scheduled!=null&&c.scheduled>=c.completed&&c.nextDue==c.scheduled&&c.scheduledMinute==null&&!c.skipped&&!c.previousClosed&&c.counterReading==null&&c.previousCounterBase==null&&c.createdFollowUpId==null);val date=LocalDate.parse(c.completed);require(GoalPeriod.of(date,date,UnitOfTime.valueOf(requireNotNull(c.goalPeriodUnit))).end.toString()==c.scheduled)}else require(c.goalLabel==null&&c.goalPeriodUnit==null)
             c.scheduledMinute?.let{require(it in 0..1439&&c.scheduled==c.completed&&c.nextDue!=null&&c.nextDue>=c.completed&&!c.previousClosed&&c.counterReading==null&&c.previousCounterBase==null&&c.createdFollowUpId==null)}
             require(c.minutes in 1..1440&&c.category.length in 1..100&&c.revision>0&&c.revision<=task.revision)
             c.assetId?.let{require(assetMap.containsKey(it))}
@@ -120,6 +124,7 @@ object BackupCodec {
             if(c.revision==task.revision&&!task.deleted){
                 require(task.due==c.nextDue&&task.checklist==c.checklist&&task.assetId==c.assetId)
                 if(c.scheduledMinute!=null)require(task.intradayTimes!=null&&c.scheduledMinute in task.dailySlots())
+                if(c.goalAmount!=null)require(task.goalTarget!=null&&task.goalLabel==c.goalLabel&&task.unit==c.goalPeriodUnit)
                 TaskStateBounds.validate(task.rule(),c.scheduled,c.previousClosed,task.counterStep,c.previousOriginalDue)
                 if(task.counterStep!=null){
                     val reading=requireNotNull(task.assetId?.let{assetMap[it]?.reading})

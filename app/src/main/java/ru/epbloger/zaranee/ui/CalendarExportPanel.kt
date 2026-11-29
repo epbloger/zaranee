@@ -11,6 +11,8 @@ import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import ru.epbloger.zaranee.data.TaskDao
+import ru.epbloger.zaranee.data.goalProgress
+import ru.epbloger.zaranee.domain.DataBounds
 import ru.epbloger.zaranee.domain.CalendarExport
 import ru.epbloger.zaranee.domain.CalendarExportRow
 import ru.epbloger.zaranee.notifications.Reminders
@@ -33,8 +35,9 @@ import java.time.LocalDate
                         require(Reminders.epoch(context)==epoch)
                         val today=LocalDate.now()
                         val marks=dao.intradayMarks(today.toString()).groupBy{it.taskId}
+                        val goals=dao.activeGoalMarks(today.toString()).groupBy{it.taskId}
                         dao.observe().first().asSequence().filter{!it.deleted&&!it.closed&&!it.paused&&it.due!=null}
-                            .flatMap{t->if(t.intradayTimes==null)sequenceOf(CalendarExportRow(t.id,t.title,LocalDate.parse(requireNotNull(t.due)))) else {val day=maxOf(today,LocalDate.parse(t.anchor));val pending=t.dailySlots().filter{minute->day!=today||marks[t.id].orEmpty().none{it.scheduledMinute==minute}};if(pending.isEmpty()&&day<ru.epbloger.zaranee.domain.DataBounds.latest)t.dailySlots().asSequence().map{minute->CalendarExportRow(t.id,t.title,day.plusDays(1),minute)}else pending.asSequence().map{minute->CalendarExportRow(t.id,t.title,day,minute)}}}.sortedWith(compareBy<CalendarExportRow>{it.due}.thenBy{it.id}).toList()
+                            .flatMap{t->if(t.goalTarget!=null){val period=t.goalPeriod(today);val done=t.goalProgress(today,goals[t.id].orEmpty())>=t.goalTarget;val end=if(!done)period.end else if(period.end<DataBounds.latest)t.goalPeriod(period.end.plusDays(1)).end else null;if(end==null)emptySequence()else sequenceOf(CalendarExportRow(t.id,t.title,end))} else if(t.intradayTimes==null)sequenceOf(CalendarExportRow(t.id,t.title,LocalDate.parse(requireNotNull(t.due)))) else {val day=t.dailyDate(today)?:ru.epbloger.zaranee.domain.DataBounds.latest;val pending=t.dailySlots().filter{minute->day!=today||marks[t.id].orEmpty().none{it.scheduledMinute==minute}};if(pending.isEmpty()&&day<ru.epbloger.zaranee.domain.DataBounds.latest)t.dailySlots().asSequence().map{minute->CalendarExportRow(t.id,t.title,t.dailyDate(day.plusDays(1))?:ru.epbloger.zaranee.domain.DataBounds.latest,minute)}else pending.asSequence().map{minute->CalendarExportRow(t.id,t.title,day,minute)}}}.sortedWith(compareBy<CalendarExportRow>{it.due}.thenBy{it.id}).toList()
                     }
                     val count=withContext(Dispatchers.IO){
                         require(rows.isNotEmpty())

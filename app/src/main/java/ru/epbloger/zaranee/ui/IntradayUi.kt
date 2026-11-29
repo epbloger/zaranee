@@ -19,20 +19,20 @@ import java.util.Locale
 internal fun intradayTime(minute:Int):String=String.format(Locale.ROOT,"%02d:%02d",minute/60,minute%60)
 
 internal fun intradayDisplayDate(task:Task,today:LocalDate,marks:List<Completion>):String {
-    val day=maxOf(today,LocalDate.parse(task.anchor))
+    val day=task.dailyDate(today)?:DataBounds.latest
     val allMarked=day==today&&task.dailySlots().all{minute->marks.any{it.scheduledMinute==minute&&it.scheduled==day.toString()}}
-    return (if(allMarked&&day<DataBounds.latest)day.plusDays(1)else day).toString()
+    return (if(allMarked&&day<DataBounds.latest)task.dailyDate(day.plusDays(1))?:DataBounds.latest else day).toString()
 }
 
 @Composable internal fun IntradayCard(task:Task,today:LocalDate,marks:List<Completion>,onMark:((Int,Boolean)->Unit)?){
-    val day=maxOf(today,LocalDate.parse(task.anchor))
+    val day=task.dailyDate(today)?:DataBounds.latest
     var now by remember{mutableStateOf(Instant.now())}
     LaunchedEffect(day){while(true){now=Instant.now();kotlinx.coroutines.delay(30_000)}}
     val slots=task.dailySlots()
     val saved=marks.mapNotNull{c->val minute=c.scheduledMinute;val date=c.scheduled;if(minute==null||date==null)null else IntradaySchedule.Mark(IntradaySchedule.Slot(LocalDate.parse(date),minute),c.skipped)}
-    val events=IntradaySchedule.events(slots,LocalDate.parse(task.anchor),day,now,ZoneId.systemDefault(),saved)
+    val events=IntradaySchedule.events(slots,LocalDate.parse(task.anchor),day,now,ZoneId.systemDefault(),saved,task.selectedDays())
     val done=events.count{it.status==IntradaySchedule.Status.COMPLETED}
-    Text(if(day==today)"Сегодня · $done из "+slots.size+" выполнено" else "Начало: "+day.toString(),style=MaterialTheme.typography.titleMedium,modifier=Modifier.testTag("intraday-progress"))
+    Text(if(day==today)"Сегодня · $done из "+slots.size+" выполнено" else "Следующий день: "+day.toString(),style=MaterialTheme.typography.titleMedium,modifier=Modifier.testTag("intraday-progress"))
     LinearProgressIndicator(progress={done.toFloat()/slots.size},modifier=Modifier.fillMaxWidth())
     if(day==today&&!task.paused){
         val pending=events.filter{it.status==IntradaySchedule.Status.DUE||it.status==IntradaySchedule.Status.UPCOMING}

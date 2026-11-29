@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import ru.epbloger.zaranee.domain.Money
 import ru.epbloger.zaranee.domain.AssetDraft
+import ru.epbloger.zaranee.domain.GoalPeriod
 import ru.epbloger.zaranee.domain.TaskProgress
 import ru.epbloger.zaranee.domain.CounterForecast
 import androidx.compose.ui.platform.testTag
@@ -32,7 +33,7 @@ import java.util.Locale
 
 internal fun isDue(task:Task,today:LocalDate,assets:List<Asset>):Boolean{
     if(task.deleted||task.closed||task.paused)return false
-    return (if(task.intradayTimes!=null)task.anchor<=today.toString() else task.due?.let{it<=today.toString()}==true) || counterDue(task,assets.firstOrNull{it.id==task.assetId})
+    return (if(task.intradayTimes!=null)task.dailyDate(today)==today else task.due?.let{it<=today.toString()}==true) || counterDue(task,assets.firstOrNull{it.id==task.assetId})
 }
 internal fun counterDue(task:Task,asset:Asset?):Boolean{
     val reading=asset?.reading?:return false
@@ -55,7 +56,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     val active=remember(tasks){tasks.filterNot{it.closed||it.deleted||it.paused}}
     var dayLimit by rememberSaveable(selected){mutableIntStateOf(30)}
     val assetsById=remember(assets){assets.associateBy{it.id}}
-    val projections=remember(active,month,today){active.flatMap{task->if(task.intradayTimes!=null)(1..month.lengthOfMonth()).map{month.atDay(it)}.filter{it>=maxOf(today,LocalDate.parse(task.anchor))&&it<=today.plusDays(366)}.map{task to ru.epbloger.zaranee.domain.CalendarOccurrence(it,it>today)}else ru.epbloger.zaranee.domain.CalendarProjection.dates(task.rule(),task.due?.let(LocalDate::parse),task.originalDue?.let(LocalDate::parse),today,month.atDay(1),month.atEndOfMonth()).map{occurrence->task to occurrence}}}
+    val projections=remember(active,month,today){active.flatMap{task->if(task.goalTarget!=null)(1..month.lengthOfMonth()).map{month.atDay(it)}.filter{it>=maxOf(today,LocalDate.parse(task.anchor))&&it<=today.plusDays(366)&&task.goalPeriod(it).end==it}.map{task to ru.epbloger.zaranee.domain.CalendarOccurrence(it,it>today)}else if(task.intradayTimes!=null)(1..month.lengthOfMonth()).map{month.atDay(it)}.filter{it>=maxOf(today,LocalDate.parse(task.anchor))&&it<=today.plusDays(366)&&task.dailyDate(it)==it}.map{task to ru.epbloger.zaranee.domain.CalendarOccurrence(it,it>today)}else ru.epbloger.zaranee.domain.CalendarProjection.dates(task.rule(),task.due?.let(LocalDate::parse),task.originalDue?.let(LocalDate::parse),today,month.atDay(1),month.atEndOfMonth()).map{occurrence->task to occurrence}}}
     val byDate=remember(projections){projections.groupBy{it.second.date.toString()}}
     val counts=remember(byDate){byDate.mapValues{it.value.size}}
     Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
@@ -119,7 +120,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var assetLimit by rememberSaveable{mutableIntStateOf(25)}
     var linkedLimit by rememberSaveable(expandedId){mutableIntStateOf(25)}
     val linkedByAsset=remember(tasks){tasks.groupBy{it.assetId}}
-    val visibleAssets=remember(assets,showArchived,assetQuery){val q=ru.epbloger.zaranee.domain.TaskSearchIndex.normalize(assetQuery).trim();assets.filter{a->(!a.archived||showArchived)&&ru.epbloger.zaranee.domain.TaskSearchIndex.normalize(a.title+" "+a.model+" "+a.serial).contains(q)}}
+    val visibleAssets=remember(assets,showArchived,assetQuery){val q=ru.epbloger.zaranee.domain.TaskSearchIndex.normalize(assetQuery).trim();assets.filter{a->(!a.archived||showArchived)&&ru.epbloger.zaranee.domain.TaskSearchIndex.normalize(a.title+" "+a.model+" "+a.serial+" "+a.storagePlace.orEmpty()+" "+a.consumables.orEmpty()+" "+a.partNumber.orEmpty()).contains(q)}}
     var error by rememberSaveable{mutableStateOf<String?>(null)}
     var notice by rememberSaveable{mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope()
@@ -151,6 +152,9 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                     OutlinedButton(enabled=!busy,onClick={draftEpoch=ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext);editId=a.id},modifier=Modifier.fillMaxWidth()){Text("Редактировать вещь")}
                     if(!a.archived&&a.warrantyUntil!=null)OutlinedButton(enabled=!busy,onClick={action{if(dao.warrantyReminder(a.id,a.revision))notice="Напоминание о гарантии настроено за 14 дней до окончания." else error="Не удалось настроить напоминание."}},modifier=Modifier.fillMaxWidth()){Text("Напомнить об окончании гарантии")}
                     if(a.serial.isNotBlank())Text("Серийный номер: "+a.serial)
+                    a.storagePlace?.takeIf{it.isNotBlank()}?.let{Text("Место хранения: "+it)}
+                    a.consumables?.takeIf{it.isNotBlank()}?.let{Text("Расходники: "+it)}
+                    a.partNumber?.takeIf{it.isNotBlank()}?.let{Text("Артикул: "+it)}
                     a.purchaseCostMinor?.let{Text("Стоимость покупки: "+Money.rubles(it))}
                     if(a.notes.isNotBlank())Text(a.notes)
                     a.purchaseDate?.let{Text("Дата покупки: $it")}
@@ -198,6 +202,9 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var title by rememberSaveable{mutableStateOf(initial?.title.orEmpty())}
     var model by rememberSaveable{mutableStateOf(initial?.model.orEmpty())}
     var serial by rememberSaveable{mutableStateOf(initial?.serial.orEmpty())}
+    var place by rememberSaveable{mutableStateOf(initial?.storagePlace.orEmpty())}
+    var consumables by rememberSaveable{mutableStateOf(initial?.consumables.orEmpty())}
+    var partNumber by rememberSaveable{mutableStateOf(initial?.partNumber.orEmpty())}
     var cost by rememberSaveable{mutableStateOf(initial?.purchaseCostMinor?.let{java.math.BigDecimal.valueOf(it,2).toPlainString()}.orEmpty())}
     var notes by rememberSaveable{mutableStateOf(initial?.notes.orEmpty())}
     var unit by rememberSaveable{mutableStateOf(initial?.counterUnit.orEmpty())}
@@ -207,14 +214,14 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var picker by rememberSaveable{mutableIntStateOf(0)}
     val parsed=reading.toLongOrNull()
     val amount=Money.parse(cost)
-    val detailsValid=AssetDraft.detailsValid(model,serial,notes,cost,bought,warranty)
+    val detailsValid=AssetDraft.detailsValid(model,serial,notes,cost,bought,warranty)&&listOf(place,consumables,partNumber).all{it.length<=200}
     val counterValid=AssetDraft.counterValid(unit,reading)
     val valid=AssetDraft.titleValid(title)&&detailsValid&&counterValid
-    var detailsOpen by rememberSaveable{mutableStateOf(initial!=null&&(model.isNotBlank()||serial.isNotBlank()||cost.isNotBlank()||notes.isNotBlank()||bought!=null||warranty!=null))}
+    var detailsOpen by rememberSaveable{mutableStateOf(initial!=null&&(model.isNotBlank()||serial.isNotBlank()||place.isNotBlank()||consumables.isNotBlank()||partNumber.isNotBlank()||cost.isNotBlank()||notes.isNotBlank()||bought!=null||warranty!=null))}
     var counterOpen by rememberSaveable{mutableStateOf(false)}
     val showDetails=detailsOpen||!detailsValid
     val showCounter=counterOpen||!counterValid||unit.isNotBlank()
-    val draft=draftFingerprint(title,model,serial,cost,notes,unit,reading,bought,warranty)
+    val draft=draftFingerprint(title,model,serial,cost,notes,unit,reading,bought,warranty,place,consumables,partNumber)
     val initialDraft=rememberSaveable{draft}
     var discard by rememberSaveable{mutableStateOf(false)}
     val dismiss={if(!saving){if(draft!=initialDraft)discard=true else onClose()}}
@@ -225,6 +232,9 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         if(showDetails){
         OutlinedTextField(model,{model=it.take(201)},label={Text("Модель (необязательно)")},singleLine=true,isError=model.length>200,supportingText={if(model.length>200)Text("Не более 200 символов")})
         OutlinedTextField(serial,{serial=it.take(201)},label={Text("Серийный номер")},singleLine=true,isError=serial.length>200,supportingText={if(serial.length>200)Text("Не более 200 символов")})
+        OutlinedTextField(place,{place=it.take(201)},label={Text("Место хранения")},modifier=Modifier.fillMaxWidth(),singleLine=true,isError=place.length>200)
+        OutlinedTextField(consumables,{consumables=it.take(201)},label={Text("Расходники")},modifier=Modifier.fillMaxWidth(),singleLine=true,isError=consumables.length>200)
+        OutlinedTextField(partNumber,{partNumber=it.take(201)},label={Text("Артикул запчасти")},modifier=Modifier.fillMaxWidth(),singleLine=true,isError=partNumber.length>200)
         OutlinedTextField(cost,{cost=it.take(24)},label={Text("Стоимость покупки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null)
         OutlinedTextField(notes,{notes=it.take(2001)},label={Text("Заметки")},minLines=2,maxLines=4,isError=notes.length>2000,supportingText={if(notes.length>2000)Text("Не более 2000 символов")})
         OutlinedButton(onClick={picker=1}){Text("Куплена: "+(bought?:"не указано"))}
@@ -238,7 +248,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
             if(unit.isNotBlank())OutlinedTextField(reading,{reading=it.take(24)},label={Text("Текущее показание")},modifier=Modifier.fillMaxWidth().testTag("asset-reading"),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=parsed==null||parsed<0,supportingText={if(parsed==null||parsed<0)Text("Введи целое число от 0")})
             }
         }else if(unit.isNotBlank())Text("Счётчик: "+reading+" "+unit+". Показания меняются в карточке вещи.",style=MaterialTheme.typography.bodySmall)
-    }},confirmButton={Button(modifier=Modifier.testTag("asset-save"),enabled=valid&&!saving,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed,revision=revision,serial=serial.trim(),purchaseCostMinor=amount,notes=notes.trim()))}){Text("Сохранить")}},dismissButton={TextButton(enabled=!saving,onClick=dismiss){Text("Отмена")}})
+    }},confirmButton={Button(modifier=Modifier.testTag("asset-save"),enabled=valid&&!saving,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed,revision=revision,serial=serial.trim(),purchaseCostMinor=amount,notes=notes.trim(),storagePlace=place.trim().ifBlank{null},consumables=consumables.trim().ifBlank{null},partNumber=partNumber.trim().ifBlank{null}))}){Text("Сохранить")}},dismissButton={TextButton(enabled=!saving,onClick=dismiss){Text("Отмена")}})
     if(discard)DiscardDraftDialog(onKeep={discard=false},onDiscard={discard=false;onClose()})
     if(picker!=0){
         val existing=(if(picker==1)bought else warranty)?.let(LocalDate::parse)

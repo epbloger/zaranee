@@ -61,4 +61,17 @@ class IntradayScheduleTest {
         assertEquals(IntradaySchedule.Slot(spring,150),IntradaySchedule.nextFuture(minutes,spring,afterThree,zone,emptyList()))
     }
 
+    @Test fun weekdaySelectionSkipsOffDaysAndDoesNotChangeSlotTimes(){
+        val monday=LocalDate.of(2026,11,30)
+        val friday=monday.plusDays(4)
+        val days=setOf(1,5)
+        assertEquals(monday,IntradaySchedule.nextDay(monday,monday,days))
+        assertEquals(friday,IntradaySchedule.nextDay(monday,monday.plusDays(1),days))
+        val after=monday.atTime(23,59).atZone(zone).toInstant()
+        assertEquals(IntradaySchedule.Slot(friday,480),IntradaySchedule.nextFuture(times,monday,after,zone,emptyList(),days))
+        assertTrue(IntradaySchedule.events(times,monday,monday.plusDays(1),after,zone,emptyList(),days).isEmpty())
+        val last=LocalDate.of(9999,12,31)
+        assertNull(IntradaySchedule.nextDay(last,last,setOf(last.dayOfWeek.value%7+1)))
+    }
+
 }

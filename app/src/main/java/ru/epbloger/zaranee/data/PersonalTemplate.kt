@@ -19,7 +19,7 @@ data class PersonalTemplate(@PrimaryKey val id:String,val title:String,val taskJ
         val task=Json.decodeFromString(Task.serializer(),taskJson)
         require(task.id=="template"&&task.title==title&&!task.deleted&&!task.closed&&!task.paused&&task.revision==0L&&task.occurrence==0L&&task.checkedMask==0L)
         require(task.assetId==null&&task.counterStep==null&&task.counterBase==null&&task.originalDue==null)
-        require(task.due==Schedule.first(task.rule())?.toString())
+        require(task.due==task.firstDate())
         BackupCodec.validate(BackupSnapshot(tasks=listOf(task)))
         return task
     }
@@ -28,14 +28,14 @@ data class PersonalTemplate(@PrimaryKey val id:String,val title:String,val taskJ
         val old=seed.rule()
         // Preserve the original phase and calendar day, including a 31st or leap day.
         // Re-anchoring to a clamped February date would permanently change the rule.
-        val fixed=seed.intradayTimes==null&&old.mode in setOf(Mode.FIXED,Mode.MONTH_DAY,Mode.YEARLY,Mode.MONTH_END,Mode.MONTH_NTH_WEEKDAY,Mode.MONTH_LAST_WEEKDAY)
+        val fixed=!seed.specialSchedule()&&old.mode in setOf(Mode.FIXED,Mode.MONTH_DAY,Mode.YEARLY,Mode.MONTH_END,Mode.MONTH_NTH_WEEKDAY,Mode.MONTH_LAST_WEEKDAY)
         val rule=if(fixed)old else old.copy(anchor=DataBounds.date(today))
         val due=if(fixed)Schedule.fixedAfter(rule,today.minusDays(1)) else Schedule.first(rule)
-        return seed.copy(id=UUID.randomUUID().toString(),anchor=rule.anchor.toString(),due=due?.let(DataBounds::date)?.toString())
+        return seed.copy(id=UUID.randomUUID().toString(),anchor=rule.anchor.toString(),due=if(seed.specialSchedule())seed.copy(anchor=rule.anchor.toString()).firstDate(today)else due?.let(DataBounds::date)?.toString())
     }
     companion object{
         internal fun fromTask(task:Task):PersonalTemplate{
-            val seed=task.copy(id="template",revision=0,occurrence=0,deleted=false,closed=false,paused=false,checkedMask=0,assetId=null,counterStep=null,counterBase=null,originalDue=null,due=Schedule.first(task.rule())?.toString())
+            val seed=task.copy(id="template",revision=0,occurrence=0,deleted=false,closed=false,paused=false,checkedMask=0,assetId=null,counterStep=null,counterBase=null,originalDue=null,due=task.firstDate())
             val row=PersonalTemplate(UUID.randomUUID().toString(),seed.title,Json.encodeToString(Task.serializer(),seed))
             row.validatedSeed()
             return row

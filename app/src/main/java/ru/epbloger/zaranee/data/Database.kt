@@ -12,19 +12,25 @@ import ru.epbloger.zaranee.backup.BackupSnapshot
 
 @Entity(tableName="tasks")
 @Serializable
-data class Task(@PrimaryKey val id:String=UUID.randomUUID().toString(), val title:String, val mode:String, val anchor:String, val interval:Int, val unit:String, val due:String?, val category:String="Без категории", val minutes:Int=10, val revision:Long=0, val deleted:Boolean=false, val closed:Boolean=false, val weekdays:String="", val assetId:String?=null, val counterStep:Long?=null, val counterBase:Long?=null,val paused:Boolean=false,val reminderMinute:Int?=null,val reminderLeadDays:Int=0,val priority:Int=1,val strictDeadline:Boolean=false,val flexDays:Int=0,val originalDue:String?=null,val notes:String="",val checklist:String="",val checkedMask:Long=0,val occurrence:Long=0,val reminderExtraDays:String?=null,val followUpTitle:String?=null,val followUpDays:Int?=null,val intradayTimes:String?=null) {
+data class Task(@PrimaryKey val id:String=UUID.randomUUID().toString(), val title:String, val mode:String, val anchor:String, val interval:Int, val unit:String, val due:String?, val category:String="Без категории", val minutes:Int=10, val revision:Long=0, val deleted:Boolean=false, val closed:Boolean=false, val weekdays:String="", val assetId:String?=null, val counterStep:Long?=null, val counterBase:Long?=null,val paused:Boolean=false,val reminderMinute:Int?=null,val reminderLeadDays:Int=0,val priority:Int=1,val strictDeadline:Boolean=false,val flexDays:Int=0,val originalDue:String?=null,val notes:String="",val checklist:String="",val checkedMask:Long=0,val occurrence:Long=0,val reminderExtraDays:String?=null,val followUpTitle:String?=null,val followUpDays:Int?=null,val intradayTimes:String?=null,val goalTarget:Int?=null,val goalLabel:String?=null) {
+    fun specialSchedule()=intradayTimes!=null||goalTarget!=null
+    fun selectedDays()=rule().weekdays
+    fun dailyDate(day:LocalDate)=IntradaySchedule.nextDay(LocalDate.parse(anchor),day,selectedDays())
+    fun goalPeriod(day:LocalDate)=GoalPeriod.of(LocalDate.parse(anchor),day,UnitOfTime.valueOf(unit))
+    fun firstDate(day:LocalDate=LocalDate.parse(anchor)):String?=when{goalTarget!=null->goalPeriod(day).end.toString();intradayTimes!=null->dailyDate(day)?.toString()?:DataBounds.latest.toString();else->Schedule.first(rule())?.toString()}
+    fun validateGoal(){if(goalTarget==null){require(goalLabel==null);return};require(goalTarget in 1..GoalPeriod.MAX_TARGET&&!goalLabel.isNullOrBlank()&&goalLabel.length<=40&&intradayTimes==null&&mode==Mode.FIXED.name&&interval==1&&unit in setOf("DAY","WEEK","MONTH")&&weekdays.isEmpty()&&due!=null&&due>=anchor&&!closed&&counterStep==null&&counterBase==null&&originalDue==null&&flexDays==0&&checklist.isBlank()&&checkedMask==0L&&followUpTitle==null&&followUpDays==null&&reminderMinute==null&&reminderLeadDays==0&&reminderExtraDays==null);require(goalPeriod(LocalDate.parse(due)).end.toString()==due)}
     fun dailySlots():List<Int> = intradayTimes?.let(IntradaySchedule::decode).orEmpty()
-    fun validateIntraday(){if(intradayTimes!=null){val slots=dailySlots();require(mode==Mode.FIXED.name&&interval==1&&unit==UnitOfTime.DAY.name&&weekdays.isEmpty()&&due!=null&&due>=anchor&&!closed&&counterStep==null&&counterBase==null&&originalDue==null&&flexDays==0&&checklist.isBlank()&&checkedMask==0L&&followUpTitle==null&&followUpDays==null&&reminderLeadDays==0&&reminderExtraDays==null&&(reminderMinute==null||reminderMinute==slots.first()))}}
+    fun validateIntraday(){if(intradayTimes!=null){val slots=dailySlots();require(mode==Mode.FIXED.name&&interval==1&&unit==UnitOfTime.DAY.name&&selectedDays().all{it in 1..7}&&due!=null&&due>=anchor&&!closed&&counterStep==null&&counterBase==null&&originalDue==null&&flexDays==0&&checklist.isBlank()&&checkedMask==0L&&followUpTitle==null&&followUpDays==null&&reminderLeadDays==0&&reminderExtraDays==null&&(reminderMinute==null||reminderMinute==slots.first()));require(dailyDate(LocalDate.parse(due))?.toString()==due||due==DataBounds.latest.toString())}}
     fun steps()=checklist.lines().map{it.trim()}.filter{it.isNotEmpty()}
     fun checklistComplete()=checkedMask==((1L shl steps().size)-1)
     fun rule()=Rule(Mode.valueOf(mode),LocalDate.parse(anchor),interval,UnitOfTime.valueOf(unit),weekdays.split(",").mapNotNull{it.toIntOrNull()}.toSet())
 }
 @Entity(tableName="completions", indices=[Index("taskId")])
 @Serializable
-data class Completion(@PrimaryKey val id:String=UUID.randomUUID().toString(), val taskId:String, val title:String, val completed:String, val scheduled:String?, val nextDue:String?, val previousClosed:Boolean, val revision:Long, val minutes:Int, val category:String, val assetId:String?=null, val counterReading:Long?=null,val previousCounterBase:Long?=null,val skipped:Boolean=false,val costMinor:Long?=null,val actualMinutes:Int?=null,val note:String="",val previousOriginalDue:String?=null,val checklist:String="",val previousCheckedMask:Long=0,val createdFollowUpId:String?=null,val scheduledMinute:Int?=null)
+data class Completion(@PrimaryKey val id:String=UUID.randomUUID().toString(), val taskId:String, val title:String, val completed:String, val scheduled:String?, val nextDue:String?, val previousClosed:Boolean, val revision:Long, val minutes:Int, val category:String, val assetId:String?=null, val counterReading:Long?=null,val previousCounterBase:Long?=null,val skipped:Boolean=false,val costMinor:Long?=null,val actualMinutes:Int?=null,val note:String="",val previousOriginalDue:String?=null,val checklist:String="",val previousCheckedMask:Long=0,val createdFollowUpId:String?=null,val scheduledMinute:Int?=null,val goalAmount:Int?=null,val goalLabel:String?=null,val goalPeriodUnit:String?=null,val markedMinute:Int?=null)
 @Entity(tableName="assets")
 @Serializable
-data class Asset(@PrimaryKey val id:String=UUID.randomUUID().toString(),val title:String,val model:String="",val purchaseDate:String?=null,val warrantyUntil:String?=null,val counterUnit:String="",val reading:Long?=null,val archived:Boolean=false,val revision:Long=0,val serial:String="",val purchaseCostMinor:Long?=null,val notes:String="")
+data class Asset(@PrimaryKey val id:String=UUID.randomUUID().toString(),val title:String,val model:String="",val purchaseDate:String?=null,val warrantyUntil:String?=null,val counterUnit:String="",val reading:Long?=null,val archived:Boolean=false,val revision:Long=0,val serial:String="",val purchaseCostMinor:Long?=null,val notes:String="",val storagePlace:String?=null,val consumables:String?=null,val partNumber:String?=null)
 @Entity(tableName="readings",indices=[Index("assetId")])
 @Serializable
 data class Reading(@PrimaryKey val id:String=UUID.randomUUID().toString(),val assetId:String,val value:Long,val recordedAt:Long)
@@ -35,7 +41,7 @@ data class Attachment(@PrimaryKey val id:String=UUID.randomUUID().toString(),val
 @Serializable
 data class AttachmentChunk(val attachmentId:String,val part:Int,val encoded:String)
 data class HistoryExportSnapshot(val completions:List<Completion>,val assets:List<Asset>)
-fun Task.batchCandidate()=BatchCandidate(BatchRef(id,revision),due,deleted,closed,paused,strictDeadline,counterStep!=null||intradayTimes!=null,checklistComplete())
+fun Task.batchCandidate()=BatchCandidate(BatchRef(id,revision),due,deleted,closed,paused,strictDeadline,counterStep!=null||specialSchedule(),checklistComplete())
 sealed class BatchReceipt {
     data class Completed(val ids:List<String>):BatchReceipt()
     data class Moved(val receipts:List<MoveReceipt>):BatchReceipt()
@@ -47,16 +53,22 @@ abstract class TaskDao {
     @Query("SELECT * FROM completions ORDER BY completed DESC, revision DESC") abstract fun history():Flow<List<Completion>>
     @Query("SELECT * FROM completions WHERE :taskId IS NULL OR taskId=:taskId ORDER BY completed DESC, revision DESC,id") protected abstract suspend fun exportRows(taskId:String?):List<Completion>
     @Transaction open suspend fun exportHistory(taskId:String?):HistoryExportSnapshot=HistoryExportSnapshot(exportRows(taskId),allAssets())
-    @Query("SELECT tasks.* FROM tasks LEFT JOIN assets ON assets.id=tasks.assetId WHERE tasks.deleted=0 AND tasks.closed=0 AND tasks.paused=0 AND tasks.intradayTimes IS NULL AND ((tasks.due IS NOT NULL AND tasks.due<=:today) OR (tasks.counterStep IS NOT NULL AND assets.reading IS NOT NULL AND assets.reading-tasks.counterBase>=tasks.counterStep)) ORDER BY tasks.due, tasks.title") protected abstract suspend fun ordinaryDueTasks(today:String):List<Task>
+    @Query("SELECT tasks.* FROM tasks LEFT JOIN assets ON assets.id=tasks.assetId WHERE tasks.deleted=0 AND tasks.closed=0 AND tasks.paused=0 AND tasks.intradayTimes IS NULL AND tasks.goalTarget IS NULL AND ((tasks.due IS NOT NULL AND tasks.due<=:today) OR (tasks.counterStep IS NOT NULL AND assets.reading IS NOT NULL AND assets.reading-tasks.counterBase>=tasks.counterStep)) ORDER BY tasks.due, tasks.title") protected abstract suspend fun ordinaryDueTasks(today:String):List<Task>
+    @Query("SELECT * FROM tasks WHERE goalTarget IS NOT NULL AND deleted=0 AND closed=0 AND paused=0") abstract suspend fun activeGoalTasks():List<Task>
+    @Query("SELECT * FROM completions WHERE goalAmount IS NOT NULL AND scheduled>=:day") abstract suspend fun activeGoalMarks(day:String):List<Completion>
+    @Query("SELECT * FROM completions WHERE taskId=:id AND goalAmount IS NOT NULL AND scheduled=:end") abstract suspend fun goalMarks(id:String,end:String):List<Completion>
     @Query("SELECT * FROM tasks WHERE intradayTimes IS NOT NULL AND deleted=0 AND closed=0 AND paused=0") abstract suspend fun activeIntradayTasks():List<Task>
     @Query("SELECT * FROM tasks WHERE intradayTimes IS NOT NULL AND deleted=0 AND closed=0 AND paused=0 AND due<:today AND revision<=9223372036854775783 ORDER BY due,id LIMIT 64") protected abstract suspend fun intradayRolloverCandidates(today:String):List<Task>
     @Query("SELECT * FROM completions WHERE scheduledMinute IS NOT NULL AND scheduled=:day") abstract suspend fun intradayMarks(day:String):List<Completion>
     @Query("SELECT * FROM completions WHERE taskId=:id AND scheduled=:day AND scheduledMinute IS NOT NULL") abstract suspend fun intradayMarksForTask(id:String,day:String):List<Completion>
     @Transaction open suspend fun dueTasks(today:String):List<Task>{
         val marks=intradayMarks(today).groupBy{it.taskId}
-        val daily=activeIntradayTasks().filter{t->t.anchor<=today&&t.dailySlots().any{minute->marks[t.id].orEmpty().none{it.scheduledMinute==minute}}}
+        val day=DataBounds.parse(today)
+        val daily=activeIntradayTasks().filter{t->t.dailyDate(day)==day&&t.dailySlots().any{minute->marks[t.id].orEmpty().none{it.scheduledMinute==minute}}}
+        val goalMarks=activeGoalMarks(today).groupBy{it.taskId}
+        val goals=activeGoalTasks().filter{t->t.anchor<=today&&t.goalProgress(day,goalMarks[t.id].orEmpty())<requireNotNull(t.goalTarget)}
         val ordinary=ordinaryDueTasks(today)
-        return if(daily.isEmpty())ordinary else (ordinary+daily).sortedWith(compareBy<Task>{it.due}.thenBy{it.title})
+        return if(daily.isEmpty()&&goals.isEmpty())ordinary else (ordinary+daily+goals).sortedWith(compareBy<Task>{it.due}.thenBy{it.title})
     }
     /** Close a tracked day atomically. Long dormant gaps remain gaps rather than
      * generating an unbounded number of records. Each worker handles a bounded batch. */
@@ -64,16 +76,17 @@ abstract class TaskDao {
         val due=DataBounds.parse(requireNotNull(t.due))
         if(due>=today)return t
         val marks=intradayMarksForTask(t.id,due.toString())
-        val remaining=t.dailySlots().filter{minute->marks.none{it.scheduledMinute==minute}}
+        val remaining=if(t.dailyDate(due)==due)t.dailySlots().filter{minute->marks.none{it.scheduledMinute==minute}}else emptyList()
+        val next=t.dailyDate(today)?:DataBounds.latest
         var revision=t.revision
         var occurrence=t.occurrence
         for(minute in remaining){
             revision=DataBounds.revision(revision)
             occurrence=DataBounds.revision(occurrence)
-            insertCompletion(Completion(taskId=t.id,title=t.title,completed=due.toString(),scheduled=due.toString(),nextDue=today.toString(),previousClosed=false,revision=revision,minutes=t.minutes,category=t.category,assetId=t.assetId,skipped=true,scheduledMinute=minute))
+            insertCompletion(Completion(taskId=t.id,title=t.title,completed=due.toString(),scheduled=due.toString(),nextDue=next.toString(),previousClosed=false,revision=revision,minutes=t.minutes,category=t.category,assetId=t.assetId,skipped=true,scheduledMinute=minute))
         }
         if(revision==t.revision){revision=DataBounds.revision(revision);occurrence=DataBounds.revision(occurrence)}
-        return t.copy(due=today.toString(),revision=revision,occurrence=occurrence).also{update(it)}
+        return t.copy(due=next.toString(),revision=revision,occurrence=occurrence).also{update(it)}
     }
     @Transaction open suspend fun rolloverIntraday(today:LocalDate){
         DataBounds.date(today);require(today<=LocalDate.now())
@@ -84,17 +97,31 @@ abstract class TaskDao {
         var t=get(id)?:return null
         if(t.intradayTimes==null||t.deleted||t.closed||t.paused||t.revision!=expectedRevision)return null
         DataBounds.date(day)
-        if(day!=LocalDate.now()||day.toString()<t.anchor||minute !in t.dailySlots())return null
+        if(day!=LocalDate.now()||t.dailyDate(day)!=day||minute !in t.dailySlots())return null
         // Close a previous tracked day even if the user opens the app before the reminder worker.
         if(requireNotNull(t.due)<day.toString())t=rolloverTask(t,day)
         val marks=intradayMarksForTask(id,day.toString())
         if(marks.any{it.scheduledMinute==minute})return null
         val dayText=day.toString()
-        val next=if(t.dailySlots().all{m->m==minute||marks.any{it.scheduledMinute==m}}&&day<DataBounds.latest)day.plusDays(1).toString() else dayText
+        val next=if(t.dailySlots().all{m->m==minute||marks.any{it.scheduledMinute==m}}&&day<DataBounds.latest)(t.dailyDate(day.plusDays(1))?:DataBounds.latest).toString() else dayText
         val rev=DataBounds.revision(t.revision)
-        val c=Completion(taskId=id,title=t.title,completed=dayText,scheduled=dayText,nextDue=next,previousClosed=false,revision=rev,minutes=t.minutes,category=t.category,assetId=t.assetId,skipped=skipped,scheduledMinute=minute)
+        val c=Completion(taskId=id,title=t.title,completed=dayText,scheduled=dayText,nextDue=next,previousClosed=false,revision=rev,minutes=t.minutes,category=t.category,assetId=t.assetId,skipped=skipped,scheduledMinute=minute,markedMinute=if(skipped)null else currentLocalMinute())
         insertCompletion(c)
         update(t.copy(due=next,revision=rev,occurrence=DataBounds.revision(t.occurrence)))
+        return c.id
+    }
+    /** A progress entry is not a generic task completion; target and period are enforced transactionally. */
+    @Transaction open suspend fun addGoalProgress(id:String,expectedRevision:Long,day:LocalDate,amount:Int):String?{
+        val t=get(id)?:return null
+        val target=t.goalTarget?:return null
+        if(t.deleted||t.paused||t.closed||t.revision!=expectedRevision||day!=LocalDate.now()||day.toString()<t.anchor||amount !in 1..target)return null
+        val end=t.goalPeriod(day).end.toString()
+        val progress=t.goalProgress(day,goalMarks(id,end))
+        if(amount>target-progress)return null
+        val rev=DataBounds.revision(t.revision)
+        val c=Completion(taskId=id,title=t.title,completed=day.toString(),scheduled=end,nextDue=end,previousClosed=false,revision=rev,minutes=t.minutes,category=t.category,assetId=t.assetId,goalAmount=amount,goalLabel=t.goalLabel,goalPeriodUnit=t.unit,markedMinute=currentLocalMinute())
+        insertCompletion(c)
+        update(t.copy(due=end,revision=rev,occurrence=DataBounds.revision(t.occurrence)))
         return c.id
     }
     @Query("SELECT * FROM assets ORDER BY archived,title") abstract fun assets():Flow<List<Asset>>
@@ -103,6 +130,7 @@ abstract class TaskDao {
     @Transaction open suspend fun insertAsset(asset:Asset){validateAsset(asset);insertAssetRow(asset);asset.reading?.let{insertReading(Reading(assetId=asset.id,value=it,recordedAt=System.currentTimeMillis()))}}
     private fun validateAsset(asset:Asset){
         require(asset.title.isNotBlank()&&asset.title.length<=200&&asset.model.length<=200&&asset.serial.length<=200&&asset.notes.length<=2000)
+        require(listOf(asset.storagePlace,asset.consumables,asset.partNumber).all{it==null||it.length<=200})
         require(asset.purchaseCostMinor==null||asset.purchaseCostMinor in 0..Money.MAX_MINOR)
         require(asset.reading==null||asset.reading>=0);require((asset.counterUnit.isBlank())==(asset.reading==null))
         DataBounds.optional(asset.purchaseDate);DataBounds.optional(asset.warrantyUntil)
@@ -121,7 +149,7 @@ abstract class TaskDao {
                 val date=updated.warrantyUntil
                 if(date==null)update(reminder.copy(paused=true,reminderMinute=null,reminderLeadDays=0,reminderExtraDays=null,revision=DataBounds.revision(reminder.revision),occurrence=DataBounds.revision(reminder.occurrence)))
                 else {
-                    val revised=reminder.copy(title=("Гарантия: "+updated.title).take(200),mode=Mode.ONCE.name,anchor=date,due=date,interval=1,unit=UnitOfTime.DAY.name,weekdays="",counterStep=null,counterBase=null,originalDue=null,closed=false,paused=false,strictDeadline=true,flexDays=0,reminderMinute=540,reminderLeadDays=14,reminderExtraDays=null,revision=DataBounds.revision(reminder.revision),occurrence=DataBounds.revision(reminder.occurrence))
+                    val revised=reminder.copy(title=("Гарантия: "+updated.title).take(200),mode=Mode.ONCE.name,anchor=date,due=date,interval=1,unit=UnitOfTime.DAY.name,weekdays="",counterStep=null,counterBase=null,originalDue=null,closed=false,paused=false,strictDeadline=true,flexDays=0,reminderMinute=540,reminderLeadDays=14,reminderExtraDays=null,intradayTimes=null,goalTarget=null,goalLabel=null,revision=DataBounds.revision(reminder.revision),occurrence=DataBounds.revision(reminder.occurrence))
                     validateLink(revised)
                     update(revised)
                 }
@@ -246,7 +274,7 @@ abstract class TaskDao {
         DataBounds.parse(task.anchor);DataBounds.optional(task.due);DataBounds.optional(task.originalDue)
         require(task.weekdays.isEmpty()||task.weekdays.split(",").all{it.toIntOrNull() in 1..7})
         TaskStateBounds.validate(task.rule(),task.due,task.closed,task.counterStep,task.originalDue)
-        task.validateIntraday()
+        task.validateIntraday();task.validateGoal()
         ReminderStages.validate(task.reminderMinute,task.reminderLeadDays,task.reminderExtraDays)
         FollowUpPolicy.validate(task.followUpTitle,task.followUpDays)
         require(task.priority in 0..2&&task.flexDays in 0..30&&(!task.strictDeadline||task.flexDays==0)&&task.notes.length<=2000)
@@ -262,7 +290,7 @@ abstract class TaskDao {
     @Query("SELECT MAX(completed) FROM completions WHERE taskId=:id AND skipped=0") protected abstract suspend fun latestCompletion(id:String):String?
     @Transaction open suspend fun complete(id:String, expectedRevision:Long, today:LocalDate, costMinor:Long?=null, actualMinutes:Int?=null,note:String="",allowIncomplete:Boolean=false):String? {
         val t=get(id) ?: return null
-        if(t.deleted || t.closed || t.paused || t.revision!=expectedRevision || t.intradayTimes!=null) return null
+        if(t.deleted || t.closed || t.paused || t.revision!=expectedRevision || t.specialSchedule()) return null
         require(costMinor==null||costMinor in 0..999999999999L)
         require(actualMinutes==null||actualMinutes in 1..1440)
         require(note.length<=2000)
@@ -279,7 +307,7 @@ abstract class TaskDao {
             Task(id=FollowUpPolicy.taskId(completionId),title=title,mode=Mode.ONCE.name,anchor=date,interval=1,unit=UnitOfTime.DAY.name,due=date,category=t.category,assetId=t.assetId,reminderMinute=t.reminderMinute)
         }
         if(follow!=null){validateLink(follow);insertTask(follow)}
-        val c=Completion(id=completionId,taskId=t.id,title=t.title,completed=today.toString(),scheduled=t.due,nextDue=next,previousClosed=t.closed,revision=DataBounds.revision(t.revision),minutes=t.minutes,category=t.category,assetId=t.assetId,counterReading=reading,previousCounterBase=t.counterBase,costMinor=costMinor,actualMinutes=actualMinutes,note=note.trim(),previousOriginalDue=t.originalDue,checklist=t.checklist,previousCheckedMask=t.checkedMask,createdFollowUpId=follow?.id)
+        val c=Completion(id=completionId,taskId=t.id,title=t.title,completed=today.toString(),scheduled=t.due,nextDue=next,previousClosed=t.closed,revision=DataBounds.revision(t.revision),minutes=t.minutes,category=t.category,assetId=t.assetId,counterReading=reading,previousCounterBase=t.counterBase,costMinor=costMinor,actualMinutes=actualMinutes,note=note.trim(),previousOriginalDue=t.originalDue,checklist=t.checklist,previousCheckedMask=t.checkedMask,createdFollowUpId=follow?.id,markedMinute=if(today==LocalDate.now())currentLocalMinute()else null)
         insertCompletion(c)
         update(t.copy(due=next,closed=t.mode==Mode.ONCE.name&&t.counterStep==null,revision=c.revision,counterBase=reading,originalDue=null,checkedMask=0,occurrence=DataBounds.revision(t.occurrence)))
         return c.id
@@ -305,11 +333,11 @@ abstract class TaskDao {
     @Transaction open suspend fun setPaused(id:String,expectedRevision:Long,paused:Boolean):Boolean{
         val t=get(id)?:return false
         if(t.deleted||t.closed||t.revision!=expectedRevision)return false
-        update(t.copy(paused=paused,revision=DataBounds.revision(t.revision),due=if(!paused&&t.intradayTimes!=null)maxOf(t.anchor,LocalDate.now().toString())else t.due));return true
+        update(t.copy(paused=paused,revision=DataBounds.revision(t.revision),due=if(!paused&&t.specialSchedule())t.firstDate(LocalDate.now())else t.due));return true
     }
     @Transaction open suspend fun skip(id:String,expectedRevision:Long,today:LocalDate):String?{
         val t=get(id)?:return null
-        if(t.deleted||t.closed||t.paused||t.revision!=expectedRevision||t.counterStep!=null||t.due==null||t.intradayTimes!=null)return null
+        if(t.deleted||t.closed||t.paused||t.revision!=expectedRevision||t.counterStep!=null||t.due==null||t.specialSchedule())return null
         DataBounds.date(today);require(today<=LocalDate.now())
         val current=DataBounds.parse(t.due)
         val next=Schedule.next(t.rule(),(t.originalDue?:t.due).let{LocalDate.parse(it)},maxOf(current,today))?.let(DataBounds::date)?.toString()
@@ -321,7 +349,7 @@ abstract class TaskDao {
         if(t.revision!=expectedRevision) return false
         update(t.copy(deleted=deleted,revision=DataBounds.revision(t.revision)));return true
     }
-    private fun movable(t:Task):Boolean = !t.deleted&&!t.closed&&!t.paused&&!t.strictDeadline&&t.due!=null&&t.intradayTimes==null
+    private fun movable(t:Task):Boolean = !t.deleted&&!t.closed&&!t.paused&&!t.strictDeadline&&t.due!=null&&!t.specialSchedule()
     private fun moveState(t:Task)=MoveState(t.id,requireNotNull(t.due),t.originalDue,t.revision,t.occurrence)
     private fun withMoveState(t:Task,state:MoveState)=t.copy(due=state.due,originalDue=state.originalDue,revision=state.revision,occurrence=state.occurrence)
     private suspend fun performMove(id:String,expectedRevision:Long,date:LocalDate):MoveReceipt? {
@@ -381,7 +409,7 @@ abstract class TaskDao {
         val updates=mutableListOf<Task>()
         for(m in moves){
             val t=get(m.id)?:return false
-            if(t.deleted||t.closed||t.paused||t.strictDeadline||t.flexDays==0||t.counterStep!=null||t.intradayTimes!=null||t.revision!=m.revision||t.due!=m.from.toString())return false
+            if(t.deleted||t.closed||t.paused||t.strictDeadline||t.flexDays==0||t.counterStep!=null||t.specialSchedule()||t.revision!=m.revision||t.due!=m.from.toString())return false
             val original=LocalDate.parse(t.originalDue?:t.due)
             if(m.from<today||m.to<today||m.to>today.plusDays(6)||m.to<original.minusDays(t.flexDays.toLong())||m.to>original.plusDays(t.flexDays.toLong()))return false
             val receipt=MovePolicy.move(moveState(t),m.to)?:return false
@@ -398,10 +426,10 @@ abstract class TaskDao {
         require(task.title.isNotBlank() && task.title.length<=200 && task.minutes in 1..1440)
         task.rule()
         validateLink(task)
-        val sameOccurrence=old.rule()==task.rule()&&old.due==task.due&&old.closed==task.closed&&old.intradayTimes==task.intradayTimes
+        val sameOccurrence=old.rule()==task.rule()&&old.due==task.due&&old.closed==task.closed&&old.intradayTimes==task.intradayTimes&&old.goalTarget==task.goalTarget&&old.goalLabel==task.goalLabel
         update(task.copy(revision=DataBounds.revision(old.revision),deleted=false,occurrence=if(sameOccurrence)old.occurrence else DataBounds.revision(old.occurrence)))
         return true
     }
 }
-@Database(entities=[Task::class,Completion::class,Asset::class,Reading::class,Attachment::class,AttachmentChunk::class,PersonalTemplate::class],version=4,exportSchema=true)
+@Database(entities=[Task::class,Completion::class,Asset::class,Reading::class,Attachment::class,AttachmentChunk::class,PersonalTemplate::class],version=5,exportSchema=true)
 abstract class ZaraneeDb:RoomDatabase(){abstract fun tasks():TaskDao}
