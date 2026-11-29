@@ -48,7 +48,10 @@ internal fun intradayDisplayDate(task:Task,today:LocalDate,marks:List<Completion
         val skipped=event.status==IntradaySchedule.Status.SKIPPED
         val enabled=!completed&&!skipped&&!task.paused&&day==today&&onMark!=null
         Row(Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
-            Checkbox(checked=completed,onCheckedChange=if(enabled){{onMark?.invoke(minute,false)}}else null,enabled=enabled,modifier=Modifier.testTag("intraday-check-"+minute))
+            // A null callback makes Material3 Checkbox a passive decoration and removes its
+            // toggle state semantics. Keep the state exposed to accessibility, including
+            // completed/read-only rows; disabled controls cannot submit another mark.
+            Checkbox(checked=completed,onCheckedChange={checked->if(enabled&&checked)onMark?.invoke(minute,false)},enabled=enabled,modifier=Modifier.testTag("intraday-check-"+minute))
             Column(Modifier.weight(1f)){
                 Text(intradayTime(minute),style=MaterialTheme.typography.titleMedium)
                 Text(when(event.status){IntradaySchedule.Status.COMPLETED->"Выполнено";IntradaySchedule.Status.SKIPPED->"Пропущено";IntradaySchedule.Status.DUE->"Пора выполнить";IntradaySchedule.Status.MISSED->"Не выполнено";else->"Ожидает"},style=MaterialTheme.typography.bodySmall,color=if(event.status==IntradaySchedule.Status.DUE)MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)

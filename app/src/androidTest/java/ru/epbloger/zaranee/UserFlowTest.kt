@@ -396,11 +396,14 @@ class UserFlowTest{
         compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("intraday-check-480"))
         compose.onNodeWithTag("intraday-check-480").assertIsOff().performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==1}}
-        // Room invalidation and Compose state delivery are asynchronous. Require the actual checked UI, not only a committed row.
+        // Wait for the persisted mark to reach the UI. A completed checkbox must retain its toggle state even when disabled.
         compose.waitUntil(10000){compose.onAllNodes(hasTestTag("intraday-check-480") and isOn()).fetchSemanticsNodes().isNotEmpty()}
-        compose.onNodeWithTag("intraday-check-480").assertIsOn()
+        compose.onNodeWithTag("intraday-check-480").assertIsOn().assertIsNotEnabled()
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("intraday-progress"))
+        compose.onNodeWithTag("intraday-progress").assertTextContains("Сегодня · 1 из 3 выполнено")
         compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("intraday-check-840"))
-        compose.onNodeWithTag("intraday-check-840").assertIsOff()
+        compose.waitUntil(10000){compose.onAllNodes(hasTestTag("intraday-check-840") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("intraday-check-840").assertIsOff().assertIsEnabled()
         compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("intraday-check-1200"))
         compose.onNodeWithTag("intraday-check-1200").assertIsOff()
         assertEquals(task.id,runBlocking{db.tasks().snapshot().completions.single().taskId})
