@@ -1,5 +1,7 @@
 package ru.epbloger.zaranee.security
 
+import ru.epbloger.zaranee.ui.UiSpacing
+
 import android.content.Context
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -46,7 +48,7 @@ private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(Biomet
             Button(enabled=!busy&&LockStore.valid(pin)&&seconds==0L,onClick={
                 busy=true;val entered=pin;pin=""
                 scope.launch{try{val ok=withContext(Dispatchers.Default){LockStore.verify(context,entered)};if(ok)onUnlock()else message="Неверный PIN-код"}catch(e:CancellationException){throw e}catch(_:Exception){message="Не удалось проверить PIN-код"}finally{busy=false}}
-            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Открыть")}
+            },modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch)){Text("Открыть")}
             if(LockStore.biometric(context)&&supported(context))OutlinedButton(enabled=!busy,onClick={
                 busy=true
                 try{
@@ -57,7 +59,7 @@ private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(Biomet
                     })
                     prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Открыть ЗАРАНЕЕ.").setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).setNegativeButtonText("Ввести PIN").build())
                 }catch(_:Exception){busy=false;message="Биометрия сейчас недоступна"}
-            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Открыть биометрией")}
+            },modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch)){Text("Открыть биометрией")}
         }
     }
 }
@@ -74,17 +76,17 @@ private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(Biomet
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
     fun open(remove:Boolean){disabling=remove;old="";pin="";repeat="";error="";bio=LockStore.biometric(context);dialog=true}
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
         Text("Защита приложения",style=MaterialTheme.typography.headlineMedium)
         Text(if(enabled)"PIN-код включён" else "Приложение открывается без PIN-кода")
         Text("Блокировка защищает интерфейс от случайного доступа к телефону. Она не шифрует базу данных. Храни резервную копию в безопасном месте.")
         if(enabled)Text("При блокировке скрываются названия дел в уведомлениях и виджете.")
-        Button(onClick={open(false)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(enabled)"Изменить PIN и биометрию" else "Установить PIN")}
-        if(enabled)OutlinedButton(onClick={open(true)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Отключить блокировку")}
+        Button(onClick={open(false)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch)){Text(if(enabled)"Изменить PIN и биометрию" else "Установить PIN")}
+        if(enabled)OutlinedButton(onClick={open(true)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch)){Text("Отключить блокировку")}
     }
     if(dialog){
         val valid=(!enabled||LockStore.valid(old))&&(disabling||LockStore.valid(pin)&&pin==repeat)
-        AlertDialog(onDismissRequest={if(!busy){dialog=false;old="";pin="";repeat=""}},title={Text(if(disabling)"Отключить защиту?" else "Настроить PIN-код")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        AlertDialog(onDismissRequest={if(!busy){dialog=false;old="";pin="";repeat=""}},title={Text(if(disabling)"Отключить защиту?" else "Настроить PIN-код")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
             if(enabled)PinField(old,{old=it;error=""},"Текущий PIN")
             if(!disabling){
                 PinField(pin,{pin=it;error=""},"Новый PIN (6 цифр)")

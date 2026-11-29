@@ -29,8 +29,8 @@ import java.time.format.DateTimeFormatter
     val candidates=remember(tasks,action,target){tasks.filter{BatchPolicy.eligible(it.batchCandidate(),action,target)}}
     val valid=selected.isNotEmpty()&&remember(selected,candidates,action,target){BatchPolicy.matches(selected.values.toList(),candidates.map{it.batchCandidate()},action,target)}
     AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("Несколько дел")},text={
-        LazyColumn(Modifier.fillMaxWidth().testTag("batch-list"),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            item{FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        LazyColumn(Modifier.fillMaxWidth().testTag("batch-list"),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
+            item{FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){
                 FilterChip(selected=action==BatchAction.COMPLETE,enabled=!busy,onClick={if(action!=BatchAction.COMPLETE){action=BatchAction.COMPLETE;selected=emptyMap()}},label={Text("Выполнить")})
                 FilterChip(selected=action==BatchAction.MOVE,enabled=!busy,onClick={if(action!=BatchAction.MOVE){action=BatchAction.MOVE;selected=emptyMap()}},label={Text("Перенести")})
             }}
@@ -41,7 +41,7 @@ import java.time.format.DateTimeFormatter
             else items(candidates,key={it.id}){t->
                     val checked=t.id in selected
                     val enabled=!busy&&(checked||selected.size<BatchPolicy.MAX)
-                    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("batch-row-"+t.id).toggleable(value=checked,enabled=enabled,role=Role.Checkbox,onValueChange={value->selected=if(value)selected+(t.id to BatchRef(t.id,t.revision))else selected-t.id}),verticalAlignment=Alignment.CenterVertically){
+                    Row(Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("batch-row-"+t.id).toggleable(value=checked,enabled=enabled,role=Role.Checkbox,onValueChange={value->selected=if(value)selected+(t.id to BatchRef(t.id,t.revision))else selected-t.id}),verticalAlignment=Alignment.CenterVertically){
                         Checkbox(checked=checked,onCheckedChange=null,enabled=enabled)
                         Column(Modifier.weight(1f).padding(start=8.dp)){Text(t.title);Text(t.due?:"Без срока",style=MaterialTheme.typography.bodySmall)}
                     }

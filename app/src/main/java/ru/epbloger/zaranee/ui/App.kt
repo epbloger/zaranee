@@ -160,13 +160,13 @@ private fun status(t:Task,today:LocalDate):String = when {
         if(guide>=0){Tutorial(guide,::changeGuide)}else{
         ModalNavigationDrawer(drawerState=drawerState,gesturesEnabled=more&&!backupBusy,drawerContent={
             ModalDrawerSheet(Modifier.widthIn(max=320.dp)){
-                if(more)LazyColumn(Modifier.fillMaxHeight().testTag("side-menu"),contentPadding=PaddingValues(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    item{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                if(more)LazyColumn(Modifier.fillMaxHeight().testTag("side-menu"),contentPadding=PaddingValues(12.dp),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
+                    item{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
                         androidx.compose.foundation.Image(painter=androidx.compose.ui.res.painterResource(ru.epbloger.zaranee.R.drawable.ic_brand_logo),contentDescription=null,modifier=Modifier.size(48.dp))
                         Column{Text("ЗАРАНЕЕ.",style=MaterialTheme.typography.titleLarge);Text("Всё важное — вовремя",style=MaterialTheme.typography.bodySmall)}
                     };HorizontalDivider(Modifier.padding(vertical=10.dp))}
                     val entries=listOf(Triple(4,"История",Icons.Default.History),Triple(5,"Корзина",Icons.Default.DeleteOutline),Triple(7,"Шаблоны",Icons.Default.ContentCopy),Triple(6,"Резервные копии",Icons.Default.Backup),Triple(9,"Настройки",Icons.Default.Settings),Triple(8,"Защита",Icons.Default.Lock),Triple(10,"О приложении",Icons.Default.Info))
-                    items(entries,key={it.first}){(id,name,icon)->NavigationDrawerItem(label={Text(name)},selected=tab==id,onClick={drawerAction{if(id==4)historyId=null;tab=id}},icon={Icon(icon,null)},modifier=Modifier.heightIn(min=48.dp).testTag("drawer-"+id))}
+                    items(entries,key={it.first}){(id,name,icon)->NavigationDrawerItem(label={Text(name)},selected=tab==id,onClick={drawerAction{if(id==4)historyId=null;tab=id}},icon={Icon(icon,null)},modifier=Modifier.heightIn(min=UiSpacing.touch).testTag("drawer-"+id))}
                     item{HorizontalDivider(Modifier.padding(vertical=6.dp))}
                     if(onVoice!=null)item{NavigationDrawerItem(label={Text("Добавить голосом")},selected=false,onClick={drawerAction{tab=0;onVoice()}},icon={Icon(Icons.Default.Mic,null)})}
                     item{NavigationDrawerItem(label={Text("Обучение")},selected=false,onClick={drawerAction{changeGuide(0)}},icon={Icon(Icons.Default.School,null)})}
@@ -178,14 +178,14 @@ private fun status(t:Task,today:LocalDate):String = when {
             // intercept touches on list content, even at a large font scale or near the viewport edge.
             SnackbarHost(snack)
             if(tab==0&&!backupBusy)Surface(color=MaterialTheme.colorScheme.surface){
-                Button(modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp).heightIn(min=48.dp).testTag("main-add-task").semantics{contentDescription="Добавить дело"},
+                Button(modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp).heightIn(min=UiSpacing.touch).testTag("main-add-task").semantics{contentDescription="Добавить дело"},
                     shape=MaterialTheme.shapes.medium,
                     onClick={editId=null;newAssetId=null;templateId=null;editEpoch=Reminders.epoch(context);editor=true}){
                     Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Добавить дело")
                 }
             }
             if(showAds&&(tab==0||tab==3)&&!editor&&deleteId==null&&moveId==null&&skipId==null&&detailsId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&!more&&copyId==null&&!bulkOpen)ru.epbloger.zaranee.ads.ZaraneeAdBanner();NavigationBar { listOf("Дела","Календарь","Вещи","Статистика").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,enabled=!backupBusy,onClick={tab=i},modifier=Modifier.testTag("main-nav-"+i),icon={Icon(listOf(Icons.Default.Checklist,Icons.Default.Event,Icons.Default.Inventory2,Icons.Default.BarChart)[i],null)},label={Text(s)})} }}}){inset->
-            LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("main-list"),state=listState,contentPadding=PaddingValues(16.dp,12.dp,16.dp,16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("main-list"),state=listState,contentPadding=PaddingValues(UiSpacing.screen,UiSpacing.normal,UiSpacing.screen,UiSpacing.screen),verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
                 if(tab in contextTips)item{ContextHint(tab)}
                 when(tab){
                     10->{item{AboutPanel()}}
@@ -203,43 +203,43 @@ private fun status(t:Task,today:LocalDate):String = when {
                             val late=searchIndex.overdueCount
                             val soon=searchIndex.soonCount
                             val due=searchIndex.dueCount;val done=completedHistory.count{it.completed==today.toString()}
-                            ElevatedCard{Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                            ElevatedCard{Column(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
                                 Text("Ближайшие дела",style=MaterialTheme.typography.titleLarge)
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){
                                     DeadlineTile("Требуют внимания",due,MaterialTheme.colorScheme.errorContainer,MaterialTheme.colorScheme.onErrorContainer,Modifier.weight(1f)){filter="Сегодня"}
                                     DeadlineTile("В течение 7 дней",soon,MaterialTheme.colorScheme.tertiaryContainer,MaterialTheme.colorScheme.onTertiaryContainer,Modifier.weight(1f)){filter="Скоро"}
                                 }
                                 Text("Просрочено: $late  ·  Выполнено сегодня: $done",style=MaterialTheme.typography.bodySmall)
                             }}
                         }
-                        if(onNotificationAccessRequest!=null&&!mainNotificationAccess.appEnabled)item{OutlinedCard{Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        if(onNotificationAccessRequest!=null&&!mainNotificationAccess.appEnabled)item{OutlinedCard{Column(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
                             Text("Включи уведомления",style=MaterialTheme.typography.titleMedium)
                             Text("Чтобы не пропускать сроки, разреши напоминания.",style=MaterialTheme.typography.bodySmall)
-                            Button(onClick=onNotificationAccessRequest,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Разрешить уведомления")}
+                            Button(onClick=onNotificationAccessRequest,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){Text("Разрешить уведомления")}
                         }}}
                         if(incomingText!=null&&!incomingConfirm&&!editor)item{TextButton(onClick={incomingConfirm=true}){Text("Открыть полученный текст")}}
                         if(backupReminder.due(today,hasBackupData))item{
-                            OutlinedCard{Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            OutlinedCard{Column(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
                                 Text("Пора сохранить резервную копию",style=MaterialTheme.typography.titleSmall)
                                 Text("Сохрани дела и историю на случай потери телефона.",style=MaterialTheme.typography.bodySmall)
-                                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){
                                     TextButton(onClick={tab=6}){Text("Создать копию")}
                                     TextButton(onClick={BackupReminderStore.postpone(context,today)}){Text("Через неделю")}
                                 }
                             }}
                         }
                         item{
-                            OutlinedButton(onClick={planningExpanded=!planningExpanded},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){
+                            OutlinedButton(onClick={planningExpanded=!planningExpanded},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){
                                 Icon(Icons.Default.EventNote,null);Spacer(Modifier.width(8.dp));Text("Планирование и шаблоны",Modifier.weight(1f));Icon(if(planningExpanded)Icons.Default.ExpandLess else Icons.Default.ExpandMore,null)
                             }
-                            if(planningExpanded)Column(Modifier.fillMaxWidth().padding(top=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                                FilledTonalButton(onClick={tab=7},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Шаблоны")}
-                                FilledTonalButton(onClick={freeTime=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Есть время")}
-                                FilledTonalButton(onClick={planEpoch=Reminders.epoch(context);planDialog=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription="Распределить дела на неделю"},shape=MaterialTheme.shapes.medium){Text("План недели")}
+                            if(planningExpanded)Column(Modifier.fillMaxWidth().padding(top=8.dp),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
+                                FilledTonalButton(onClick={tab=7},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){Text("Шаблоны")}
+                                FilledTonalButton(onClick={freeTime=true},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){Text("Есть время")}
+                                FilledTonalButton(onClick={planEpoch=Reminders.epoch(context);planDialog=true},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).semantics{contentDescription="Распределить дела на неделю"},shape=MaterialTheme.shapes.medium){Text("План недели")}
                             }
                         }
                         item{OutlinedTextField(query,{query=it.take(200)},label={Text("Поиск дел")},leadingIcon={Icon(Icons.Default.Search,null)},modifier=Modifier.fillMaxWidth(),singleLine=true)}
-                        item{FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Все","Сегодня","Скоро","Просрочено","Готово","Пауза").forEach{v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(v)})}}}
+                        item{FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){listOf("Все","Сегодня","Скоро","Просрочено","Готово","Пауза").forEach{v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(v)})}}}
                         if(searchIndex.categories.size>1||categoryFilter!=null)item{CategoryFilterSelector(searchIndex.categories,categoryFilter){categoryFilter=it}}
                         if(visible.size>=2&&filter!="Готово"&&filter!="Пауза")item{TextButton(enabled=!backupBusy&&!bulkBusy,onClick={bulkEpoch=Reminders.epoch(context);bulkOpen=true},modifier=Modifier.fillMaxWidth().testTag("batch-open")){Text("Выбрать несколько дел")}}
                         if(visible.isEmpty())item{
@@ -252,7 +252,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                         HistoryCard(c,c.assetId?.let{assetsById[it]},onUndo=if(tasksById[c.taskId]?.canUndoWithFollowUp(c,c.createdFollowUpId?.let{tasksById[it]})==true){{undoHistoryEpoch=Reminders.epoch(context);undoHistoryId=c.id}}else null)
                     }}
                     3->{item{StatisticsPanel(history,assets,today,tasks)}}
-                    5->{item{Text("Корзина",style=MaterialTheme.typography.headlineMedium);Text("Удалённые дела можно вернуть. История сохраняется.")};items(trash,key={it.id}){t->Card{Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text(t.title,Modifier.weight(1f));TextButton(onClick={val epoch=Reminders.epoch(context);runAction{val ok=Reminders.withDataLock{Reminders.epoch(context)==epoch&&dao.setDeleted(t.id,t.revision,false)};if(!ok)snack.showSnackbar("Дело уже изменилось.")}}){Text("Вернуть")}}}}}
+                    5->{item{Text("Корзина",style=MaterialTheme.typography.headlineMedium);Text("Удалённые дела можно вернуть. История сохраняется.")};items(trash,key={it.id}){t->Card{Row(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalAlignment=Alignment.CenterVertically){Text(t.title,Modifier.weight(1f));TextButton(onClick={val epoch=Reminders.epoch(context);runAction{val ok=Reminders.withDataLock{Reminders.epoch(context)==epoch&&dao.setDeleted(t.id,t.revision,false)};if(!ok)snack.showSnackbar("Дело уже изменилось.")}}){Text("Вернуть")}}}}}
                 }
             }
         }
@@ -376,7 +376,7 @@ private fun status(t:Task,today:LocalDate):String = when {
             }
             val locked=ru.epbloger.zaranee.security.LockStore.enabled(context)
             var hideDetails by remember{mutableStateOf(Reminders.hideDetails(context))}
-            AlertDialog(onDismissRequest={reminderDialog=false},title={Text("Напоминания")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            AlertDialog(onDismissRequest={reminderDialog=false},title={Text("Напоминания")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
                 Text("Ежедневная сводка и личные напоминания. Android может задерживать доставку из-за ограничений телефона.")
                 Text(if(access.appEnabled)"Уведомления приложения разрешены" else "Уведомления приложения отключены",color=if(access.appEnabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
                 Text("Ежедневная сводка: "+channelLabel(access.daily),color=if(access.dailyAllowed)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
@@ -400,9 +400,9 @@ private fun status(t:Task,today:LocalDate):String = when {
                     OutlinedButton(onClick={if(!Reminders.requestExact(context))testMessage="Открой в настройках Android раздел «Будильники и напоминания»."},modifier=Modifier.fillMaxWidth()){Text("Повысить точность напоминаний")}
                 }
                 Row(verticalAlignment=Alignment.CenterVertically){Text(if(locked)"Названия скрыты защитой PIN" else "Скрывать названия в уведомлениях",Modifier.weight(1f));Switch(checked=hideDetails,enabled=!locked,onCheckedChange={hideDetails=it;scope.launch{Reminders.setHideDetails(context,it)}})}
-                if(!access.appEnabled)Button(onClick={if(onNotificationAccessRequest!=null)onNotificationAccessRequest() else if(Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)else Reminders.openSettings(context)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Разрешить уведомления")}
-                OutlinedButton(onClick={Reminders.openSettings(context)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Настройки телефона")}
-                OutlinedButton(enabled=access.canTest,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium,onClick={
+                if(!access.appEnabled)Button(onClick={if(onNotificationAccessRequest!=null)onNotificationAccessRequest() else if(Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)else Reminders.openSettings(context)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){Text("Разрешить уведомления")}
+                OutlinedButton(onClick={Reminders.openSettings(context)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){Text("Настройки телефона")}
+                OutlinedButton(enabled=access.canTest,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium,onClick={
                     val current=Reminders.access(context)
                     access=current
                     val personal=current.personalAllowed
@@ -418,7 +418,6 @@ private fun status(t:Task,today:LocalDate):String = when {
     }
 }
 @Composable private fun TaskCard(t:Task,today:LocalDate,asset:Asset?=null,lastCompleted:String?=null,onDone:()->Unit,onMove:()->Unit,onEdit:()->Unit,onDelete:()->Unit,onPause:(()->Unit)?=null,onSkip:(()->Unit)?=null,onDetails:(()->Unit)?=null,onHistory:(()->Unit)?=null,onToggleStep:((Int)->Unit)?=null,onCopy:(()->Unit)?=null,onSaveTemplate:(()->Unit)?=null,pinned:Boolean=false,onPin:(()->Unit)?=null){
-    val dark=MaterialTheme.colorScheme.surface.luminance()<0.5f
     val indicator=if(t.closed||t.paused)null else TaskProgress.nearest(TaskProgress.date(lastCompleted?.let(LocalDate::parse),t.due?.let(LocalDate::parse),today),TaskProgress.counter(t.counterBase,t.counterStep,asset?.reading))
     val completeAction by rememberUpdatedState(onDone)
     val moveAction by rememberUpdatedState(onMove)
@@ -428,8 +427,8 @@ private fun status(t:Task,today:LocalDate):String = when {
         var distance=0f
         detectHorizontalDragGestures(onDragStart={distance=0f},onDragCancel={distance=0f},onDragEnd={val threshold=96.dp.toPx();if(distance>=threshold)completeAction()else if(distance<=-threshold&&canMove)moveAction();distance=0f}){change,amount->change.consume();distance+=amount}
     }else Modifier
-    Card(modifier=swipe.testTag("task-card-"+t.id),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        if(pinned&&onPin!=null)AssistChip(onClick=onPin,label={Text("Закреплено")},leadingIcon={Icon(Icons.Default.PushPin,null)},modifier=Modifier.heightIn(min=48.dp).testTag("task-pinned").semantics{contentDescription="Открепить дело"})
+    Card(modifier=swipe.testTag("task-card-"+t.id),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){Column(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
+        if(pinned&&onPin!=null)AssistChip(onClick=onPin,label={Text("Закреплено")},leadingIcon={Icon(Icons.Default.PushPin,null)},modifier=Modifier.heightIn(min=UiSpacing.touch).testTag("task-pinned").semantics{contentDescription="Открепить дело"})
         else if(pinned)Text("Закреплено",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
         Text(t.title,style=MaterialTheme.typography.titleLarge);TaskDeadline(t,today,asset);Text(if(t.category=="Без категории")"${t.minutes} мин" else "${t.category} · ${t.minutes} мин",style=MaterialTheme.typography.bodySmall)
         if(lastCompleted!=null)Text(TaskTiming.lastText(LocalDate.parse(lastCompleted),today){it.format(fmt)},modifier=Modifier.testTag("task-last-completed"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -437,7 +436,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         indicator?.let{progress->
             val tint=when{
                 progress.fraction>=1f->MaterialTheme.colorScheme.error
-                progress.fraction>=0.8f->if(dark)Color(0xFFFFD49C)else Color(0xFF956322)
+                progress.fraction>=0.8f->MaterialTheme.colorScheme.tertiary
                 else->MaterialTheme.colorScheme.primary
             }
             Text(if(progress.basis==TaskProgress.Basis.COUNTER)"Интервал по счётчику" else "Интервал с прошлого выполнения",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -452,13 +451,13 @@ private fun status(t:Task,today:LocalDate):String = when {
             TextButton(onClick={showSteps=!showSteps}){Text("Чек-лист · "+java.lang.Long.bitCount(t.checkedMask)+" из "+t.steps().size)}
             if(showSteps)t.steps().forEachIndexed{index,step->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=t.checkedMask and (1L shl index)!=0L,onCheckedChange={onToggleStep(index)});Text(step)}}
         }
-        if(!t.closed&&!t.paused){Button(onClick=onDone,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("task-done"),shape=MaterialTheme.shapes.medium,colors=ButtonDefaults.buttonColors(containerColor=if(dark)Color(0xFF31533D)else Color(0xFFD4E8D9),contentColor=if(dark)Color(0xFFE0F5E6)else Color(0xFF28543A))){Icon(Icons.Default.Check,null);Spacer(Modifier.width(8.dp));Text("Выполнено")}}
+        if(!t.closed&&!t.paused){Button(onClick=onDone,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("task-done"),shape=MaterialTheme.shapes.medium,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary)){Icon(Icons.Default.Check,null);Spacer(Modifier.width(8.dp));Text("Выполнено")}}
         var actions by remember{mutableStateOf(false)}
-        if(!t.closed&&!t.paused&&!t.strictDeadline&&t.due!=null)FilledTonalButton(onClick=onMove,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium,colors=ButtonDefaults.filledTonalButtonColors(containerColor=if(dark)Color(0xFF584321)else Color(0xFFF5E2BF),contentColor=if(dark)Color(0xFFFFE7B7)else Color(0xFF785014))){Text("Перенести")}
-            else if(t.paused&&onPause!=null)FilledTonalButton(onClick=onPause,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Возобновить")}
+        if(!t.closed&&!t.paused&&!t.strictDeadline&&t.due!=null)FilledTonalButton(onClick=onMove,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium,colors=ButtonDefaults.filledTonalButtonColors(containerColor=MaterialTheme.colorScheme.tertiaryContainer,contentColor=MaterialTheme.colorScheme.onTertiaryContainer)){Text("Перенести")}
+            else if(t.paused&&onPause!=null)FilledTonalButton(onClick=onPause,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){Text("Возобновить")}
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
             Box{
-                TextButton(onClick={actions=true},modifier=Modifier.heightIn(min=48.dp).semantics{contentDescription="Другие действия"}){Text("Действия");Spacer(Modifier.width(4.dp));Icon(Icons.Default.ExpandMore,null)}
+                TextButton(onClick={actions=true},modifier=Modifier.heightIn(min=UiSpacing.touch).semantics{contentDescription="Другие действия"}){Text("Действия");Spacer(Modifier.width(4.dp));Icon(Icons.Default.ExpandMore,null)}
                 DropdownMenu(expanded=actions,onDismissRequest={actions=false}){
                     if(onDetails!=null)DropdownMenuItem(text={Text("Выполнить с деталями")},leadingIcon={Icon(Icons.Default.Check,null)},onClick={actions=false;onDetails()})
                     if(onHistory!=null)DropdownMenuItem(text={Text("История дела")},leadingIcon={Icon(Icons.Default.History,null)},onClick={actions=false;onHistory()})
@@ -546,7 +545,7 @@ private fun status(t:Task,today:LocalDate):String = when {
     val saveTask:()->Unit={if(valid){val r=requireNotNull(ruleCandidate);val same=initial?.rule()==r;val due=if(same)initial?.due else effectiveSuggestedDue?:Schedule.first(r)?.toString();val base=initial?.copy(id=draftId,revision=draftRevision)?:Task(id=draftId,title=title,mode=mode,anchor=date,interval=r.interval,unit=unit,due=due);onSave(base.copy(title=title.trim(),mode=mode,anchor=date,interval=r.interval,unit=unit,due=due,category=category.trim().ifBlank{"Без категории"},minutes=m!!,weekdays=days,closed=if(same)base.closed else false,assetId=assetId,counterStep=counter,counterBase=if(counter!=null)baseline else null,reminderMinute=if(reminderOn&&mode!=Mode.UNSCHEDULED.name)reminderMinute else null,reminderLeadDays=if(reminderOn&&mode!=Mode.UNSCHEDULED.name)lead!! else 0,reminderExtraDays=if(reminderOn&&mode!=Mode.UNSCHEDULED.name)extraEncoded else null,priority=priority,strictDeadline=strict,flexDays=if(strict)0 else flex!!,originalDue=if(same)base.originalDue else null,notes=notes.trim(),checklist=steps.joinToString("\n"),checkedMask=if(same&&base.steps()==steps)base.checkedMask else 0,followUpTitle=followTitle.trim().ifBlank{null},followUpDays=if(followTitle.isBlank())null else followDays.toInt()))}}
     Dialog(onDismissRequest={if(!saving){if(page>0)goTo(page-1)else dismiss()}},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false)){
         Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text(if(creating)"Новое дело" else "Редактировать дело",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                     IconButton(enabled=!saving,onClick=dismiss){Icon(Icons.Default.Close,"Закрыть редактор")}
@@ -554,7 +553,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                 Text("Шаг "+(page+1)+" из 3",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
                 LinearProgressIndicator(progress={(page+1)/3f},modifier=Modifier.fillMaxWidth())
                 Text(listOf("Что нужно сделать?","Когда выполнять?","Напоминания и детали")[page],style=MaterialTheme.typography.titleLarge,modifier=Modifier.testTag("task-step-"+page))
-                key(page){LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("task-editor-list"),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=12.dp)){
+                key(page){LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("task-editor-list"),verticalArrangement=Arrangement.spacedBy(UiSpacing.normal),contentPadding=PaddingValues(bottom=12.dp)){
         if(page==0){
         item{OutlinedTextField(title,{title=it.take(201)},label={Text("Название")},modifier=Modifier.fillMaxWidth().testTag("task-title"),singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})
             if(prefill!=null&&SharedTaskInput.notes(prefill).isNotBlank())Text(if(prefill.length>2000)"Название сокращено, первые 2000 символов сохранены в заметках." else "Полный полученный текст — в заметках.",style=MaterialTheme.typography.bodySmall)
@@ -568,7 +567,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         if(page==1){
         item{
             Text("Периодичность",style=MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
                 listOf(QuickSchedule.ONCE to "Один раз",QuickSchedule.DAILY to "Каждый день",QuickSchedule.WEEKLY to "Раз в неделю",QuickSchedule.MONTHLY to "Раз в месяц",QuickSchedule.ANYTIME to "Без срока").forEach{(choice,caption)->
                     FilterChip(selected=preset==choice,onClick={
                         if(preset!=choice){
@@ -590,28 +589,28 @@ private fun status(t:Task,today:LocalDate):String = when {
             }}
             Text(when(mode){Mode.RELATIVE.name->"Следующий срок отсчитывается от выполнения.";Mode.FIXED.name->"Даты не сдвигаются из-за позднего выполнения.";Mode.MONTH_END.name->"Срок — последний день выбранного месяца и каждого следующего.";Mode.MONTH_NTH_WEEKDAY.name,Mode.MONTH_LAST_WEEKDAY.name->"Выбери неделю и день недели. Повторение каждый месяц.";Mode.ONCE.name->"Напоминание на одну дату.";Mode.UNSCHEDULED.name->"Можно записывать выполнение в любое время.";else->"Выбери первый срок и параметры."},style=MaterialTheme.typography.bodySmall)
         }
-        if(showCustomSchedule&&repeating){item{OutlinedTextField(count,{count=it.take(12)},label={Text("Интервал")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=n==null||n !in 1..3650,supportingText={if(n==null||n !in 1..3650)Text("Введи число от 1 до 3650")});FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(UnitOfTime.DAY to "Дни",UnitOfTime.WEEK to "Недели",UnitOfTime.MONTH to "Месяцы",UnitOfTime.YEAR to "Годы").forEach{(v,s)->FilterChip(selected=unit==v.name,onClick={unit=v.name},label={Text(s)})}}}}
+        if(showCustomSchedule&&repeating){item{OutlinedTextField(count,{count=it.take(12)},label={Text("Интервал")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=n==null||n !in 1..3650,supportingText={if(n==null||n !in 1..3650)Text("Введи число от 1 до 3650")});FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){listOf(UnitOfTime.DAY to "Дни",UnitOfTime.WEEK to "Недели",UnitOfTime.MONTH to "Месяцы",UnitOfTime.YEAR to "Годы").forEach{(v,s)->FilterChip(selected=unit==v.name,onClick={unit=v.name},label={Text(s)})}}}}
         if(showCustomSchedule&&monthlyWeekday&&parsed!=null)item{
             val last=mode==Mode.MONTH_LAST_WEEKDAY.name
-            if(!last)FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            if(!last)FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
                 (1..4).forEach{ordinal->FilterChip(selected=Schedule.ordinal(parsed)==ordinal,onClick={date=Schedule.monthlyWeekday(YearMonth.from(parsed),parsed.dayOfWeek.value,ordinal).toString()},label={Text("$ordinal-я нед.")})}
             }
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
                 listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEachIndexed{i,s->FilterChip(selected=parsed.dayOfWeek.value==i+1,onClick={date=Schedule.monthlyWeekday(YearMonth.from(parsed),i+1,if(last)null else Schedule.ordinal(parsed)).toString()},label={Text(s)})}
             }
         }
-        if(showCustomSchedule&&mode==Mode.WEEKDAYS.name)item{FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEachIndexed{i,s->FilterChip(selected=i+1 in weekdays,onClick={days=(if(i+1 in weekdays)weekdays-(i+1) else weekdays+(i+1)).sorted().joinToString(",")},label={Text(s)})}}}
+        if(showCustomSchedule&&mode==Mode.WEEKDAYS.name)item{FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEachIndexed{i,s->FilterChip(selected=i+1 in weekdays,onClick={days=(if(i+1 in weekdays)weekdays-(i+1) else weekdays+(i+1)).sorted().joinToString(",")},label={Text(s)})}}}
         if(!scheduleValid&&parsed!=null&&(!repeating||n!=null&&n in 1..3650)&&(mode!=Mode.WEEKDAYS.name||weekdays.isNotEmpty()))item{Text("Выбери срок в допустимом диапазоне.",color=MaterialTheme.colorScheme.error)}
         if(mode!=Mode.UNSCHEDULED.name)item{OutlinedButton(onClick={picker=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Event,null);Spacer(Modifier.width(8.dp));Text(if(monthlyWeekday)"Месяц начала: "+(parsed?.format(DateTimeFormatter.ofPattern("LLLL yyyy",Locale.forLanguageTag("ru"))).orEmpty()) else if(mode==Mode.MONTH_END.name)"Начать с: "+label(date) else if(nextDuePreview!=null&&nextDuePreview!=date&&mode in listOf(Mode.FIXED.name,Mode.MONTH_DAY.name,Mode.YEARLY.name))"Дата расписания: "+label(date) else "Первый срок: "+label(date))};nextDuePreview?.takeIf{monthlyWeekday||it!=date}?.let{Text("Ближайшее выполнение: "+label(it),style=MaterialTheme.typography.bodySmall)}}
         }
         if(page==2){
         item{Text("Настрой только то, что нужно. Остальное необязательно.",style=MaterialTheme.typography.bodyMedium)}
-        if(assetId!=null&&asset==null)item{Text("Связанная вещь больше недоступна.",color=MaterialTheme.colorScheme.error);OutlinedButton(onClick={assetId=null;counterStep=""},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Убрать связь с вещью")}}
+        if(assetId!=null&&asset==null)item{Text("Связанная вещь больше недоступна.",color=MaterialTheme.colorScheme.error);OutlinedButton(onClick={assetId=null;counterStep=""},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch)){Text("Убрать связь с вещью")}}
         if(mode!=Mode.UNSCHEDULED.name)item{Row(verticalAlignment=Alignment.CenterVertically){Text("Личное напоминание",Modifier.weight(1f));Switch(checked=reminderOn,onCheckedChange={reminderOn=it})};if(reminderOn){OutlinedTextField(reminderTime,{reminderTime=it.take(12)},label={Text("Время, ЧЧ:ММ")},singleLine=true,isError=reminderMinute==null,supportingText={if(reminderMinute==null)Text("Например, 09:30")});OutlinedTextField(reminderLead,{reminderLead=it.take(12)},label={Text("За сколько дней до срока")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=lead==null||lead !in 0..365,supportingText={Text("0 — в день выполнения")})
             TextButton(onClick={showExtraReminders=!showExtraReminders},modifier=Modifier.testTag("extra-reminders")){Text(if(showExtraReminders)"Скрыть дополнительные" else "Дополнительные напоминания"+if(extraLeads.isNotEmpty())" ("+extraLeads.size+")" else "")}
             if(showExtraReminders){
                 Text("До двух дополнительных предупреждений в то же время.",style=MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
                     (ReminderStages.presets+extraLeads).distinct().sortedDescending().filter{it!=lead}.forEach{daysBefore->
                         val selected=daysBefore in extraLeads
                         FilterChip(selected=selected,enabled=selected||extraLeads.size<2,onClick={
@@ -629,17 +628,17 @@ private fun status(t:Task,today:LocalDate):String = when {
                 OutlinedTextField(followTitle,{followTitle=it.take(201)},label={Text("Что сделать после выполнения?")},modifier=Modifier.fillMaxWidth().testTag("follow-up-title"),singleLine=true,isError=followTitle.trim().length>200,supportingText={Text("Необязательно. После выполнения создастся новое разовое дело.")})
                 if(followTitle.isNotBlank())OutlinedTextField(followDays,{followDays=it.take(4)},label={Text("Через сколько дней")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=followDays.toIntOrNull() !in 0..365,supportingText={Text("0 — в тот же день")})
             }
-        };item{Text("Важность");FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Низкая","Обычная","Высокая").forEachIndexed{i,label->FilterChip(selected=priority==i,onClick={priority=i},label={Text(label)})}};Row(verticalAlignment=Alignment.CenterVertically){Text("Строгий срок",Modifier.weight(1f));Switch(checked=strict,onCheckedChange={strict=it})};if(!strict)OutlinedTextField(flexible,{flexible=it.take(12)},label={Text("Допустимый перенос, дней")},supportingText={Text("0 — не переносить автоматически. До 30 дней.")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=flex==null||flex !in 0..30)};item{OutlinedTextField(notes,{notes=it.take(2001)},label={Text("Заметки")},minLines=2,maxLines=4,isError=notes.length>2000)};item{OutlinedTextField(checklist,{checklist=it.take(2501)},label={Text("Чек-лист")},minLines=2,maxLines=5,supportingText={Text("Каждый пункт с новой строки. До 20 пунктов.")},isError=steps.size>20||steps.any{it.length>120}||checklist.length>2500)};if(assets.isNotEmpty())item{Text("Связать с вещью");AssetSelector(assets,assetId){id->if(id!=assetId){assetId=id;counterStep=""}};if(asset?.reading!=null){OutlinedTextField(counterStep,{counterStep=it.take(24)},label={Text("Повторять через, "+asset.counterUnit)},supportingText={Text("Необязательно. Оставь пустым для расписания по дате.")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=!counterValid,singleLine=true)}};item{OutlinedTextField(minutes,{minutes=it.take(12)},label={Text("Примерно минут")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=m==null||m !in 1..1440)}}
+        };item{Text("Важность");FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){listOf("Низкая","Обычная","Высокая").forEachIndexed{i,label->FilterChip(selected=priority==i,onClick={priority=i},label={Text(label)})}};Row(verticalAlignment=Alignment.CenterVertically){Text("Строгий срок",Modifier.weight(1f));Switch(checked=strict,onCheckedChange={strict=it})};if(!strict)OutlinedTextField(flexible,{flexible=it.take(12)},label={Text("Допустимый перенос, дней")},supportingText={Text("0 — не переносить автоматически. До 30 дней.")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=flex==null||flex !in 0..30)};item{OutlinedTextField(notes,{notes=it.take(2001)},label={Text("Заметки")},minLines=2,maxLines=4,isError=notes.length>2000)};item{OutlinedTextField(checklist,{checklist=it.take(2501)},label={Text("Чек-лист")},minLines=2,maxLines=5,supportingText={Text("Каждый пункт с новой строки. До 20 пунктов.")},isError=steps.size>20||steps.any{it.length>120}||checklist.length>2500)};if(assets.isNotEmpty())item{Text("Связать с вещью");AssetSelector(assets,assetId){id->if(id!=assetId){assetId=id;counterStep=""}};if(asset?.reading!=null){OutlinedTextField(counterStep,{counterStep=it.take(24)},label={Text("Повторять через, "+asset.counterUnit)},supportingText={Text("Необязательно. Оставь пустым для расписания по дате.")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=!counterValid,singleLine=true)}};item{OutlinedTextField(minutes,{minutes=it.take(12)},label={Text("Примерно минут")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=m==null||m !in 1..1440)}}
         }
                 }}
                 HorizontalDivider()
                 if(saveError!=null)Text(saveError,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("task-save-error"))
-                if(page==1)OutlinedButton(enabled=scheduleValid&&!saving,onClick={goTo(2)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("task-details"),shape=MaterialTheme.shapes.medium){Text("Напоминания и детали");Spacer(Modifier.width(6.dp));Icon(Icons.Default.ChevronRight,null)}
+                if(page==1)OutlinedButton(enabled=scheduleValid&&!saving,onClick={goTo(2)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("task-details"),shape=MaterialTheme.shapes.medium){Text("Напоминания и детали");Spacer(Modifier.width(6.dp));Icon(Icons.Default.ChevronRight,null)}
                 if(page==1&&!valid&&basicValid&&scheduleValid)Text("Проверь напоминания и детали.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    OutlinedButton(enabled=!saving,onClick={if(page==0)dismiss()else goTo(page-1)},modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("task-back"),shape=MaterialTheme.shapes.medium){Text(if(page==0)"Отмена" else "Назад")}
-                    if(page==0)Button(enabled=basicValid&&!saving,onClick={goTo(1)},modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("task-next"),shape=MaterialTheme.shapes.medium){Text("Далее")}
-                    else Button(enabled=valid&&!saving,onClick=saveTask,modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("task-save"),shape=MaterialTheme.shapes.medium){Text(if(saving)"Сохраняем…" else "Сохранить")}
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){
+                    OutlinedButton(enabled=!saving,onClick={if(page==0)dismiss()else goTo(page-1)},modifier=Modifier.weight(1f).heightIn(min=UiSpacing.touch).testTag("task-back"),shape=MaterialTheme.shapes.medium){Text(if(page==0)"Отмена" else "Назад")}
+                    if(page==0)Button(enabled=basicValid&&!saving,onClick={goTo(1)},modifier=Modifier.weight(1f).heightIn(min=UiSpacing.touch).testTag("task-next"),shape=MaterialTheme.shapes.medium){Text("Далее")}
+                    else Button(enabled=valid&&!saving,onClick=saveTask,modifier=Modifier.weight(1f).heightIn(min=UiSpacing.touch).testTag("task-save"),shape=MaterialTheme.shapes.medium){Text(if(saving)"Сохраняем…" else "Сохранить")}
                 }
             }
         }
@@ -666,29 +665,29 @@ private fun status(t:Task,today:LocalDate):String = when {
     var reading by rememberSaveable{mutableIntStateOf(0)}
     var backupChoice by rememberSaveable{mutableIntStateOf(0)}
     val canContinue=when(step){4->checkedFirst&&checkedSecond;5->reading==1500;6->backupChoice==2;else->true}
-    Scaffold(topBar={TopAppBar(title={Text("Обучение")},actions={TextButton(onClick={onStep(-1)}){Text("Пропустить")}})},bottomBar={Surface{Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+    Scaffold(topBar={TopAppBar(title={Text("Обучение")},actions={TextButton(onClick={onStep(-1)}){Text("Пропустить")}})},bottomBar={Surface{Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
             TextButton(enabled=step>0,onClick={onStep(step-1)}){Text("Назад")}
             Text(if(practice)"Практика · "+(step-3)+" из 4" else "Основы · "+(step+1)+" из 4",style=MaterialTheme.typography.labelLarge)
         }
-        if(step==0||step>=3)Button(enabled=canContinue,onClick={onStep(if(step==3||step==7)-1 else step+1)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(step==3||step==7)"Начать" else "Далее")}
+        if(step==0||step>=3)Button(enabled=canContinue,onClick={onStep(if(step==3||step==7)-1 else step+1)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch)){Text(if(step==3||step==7)"Начать" else "Далее")}
     }}}){inset->
-        LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("tutorial-list"),state=tutorialList,contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
+        LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("tutorial-list"),state=tutorialList,contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(UiSpacing.card)){
             item{LinearProgressIndicator(progress={if(practice)(step-3)/4f else (step+1)/4f},modifier=Modifier.fillMaxWidth())}
             when(step){
                 0->item{Text("Всё важное — вовремя",style=MaterialTheme.typography.headlineMedium);Spacer(Modifier.height(12.dp));Text("Попробуй создать и выполнить тренировочное дело. Тренировка не попадёт в твои данные.")}
                 1->{
                     item{Text("Создай первое дело",style=MaterialTheme.typography.headlineMedium);Text("Нажми на выделенную кнопку, укажи название и периодичность.")}
-                    item{Card(border=BorderStroke(2.dp,primary)){Box(Modifier.fillMaxWidth().padding(16.dp),contentAlignment=Alignment.Center){ExtendedFloatingActionButton(modifier=Modifier.testTag("tutorial-add-task").semantics{contentDescription="Добавить дело"},onClick={editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}}}
+                    item{Card(border=BorderStroke(2.dp,primary)){Box(Modifier.fillMaxWidth().padding(UiSpacing.card),contentAlignment=Alignment.Center){ExtendedFloatingActionButton(modifier=Modifier.testTag("tutorial-add-task").semantics{contentDescription="Добавить дело"},onClick={editor=true},icon={Icon(Icons.Default.Add,null)},text={Text("Добавить дело")})}}}
                 }
                 2->{
                     item{Text("Отметь выполнение",style=MaterialTheme.typography.headlineMedium);Text("Нажми «Выполнено». Следующая дата рассчитается автоматически.")}
                     item{Card(border=BorderStroke(2.dp,primary)){TaskCard(demo,LocalDate.now(),onDone={onStep(3)},onMove={onStep(1)},onEdit={editor=true},onDelete={onStep(1)})}}
                 }
-                3->item{Text("Получилось!",style=MaterialTheme.typography.headlineMedium);Text("Дело выполнено. В настоящем приложении результат появится в истории, а новый срок — в списке дел.");Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(16.dp)){Text(demo.title,style=MaterialTheme.typography.titleMedium);Text("Выполнено сегодня");val next=runCatching{Schedule.next(demo.rule(),demo.due?.let(LocalDate::parse),LocalDate.now())?.let(DataBounds::date)}.getOrNull();Text(if(next==null)"Дело отмечено в истории" else "Следующее выполнение: "+label(next.toString()))}};Text("Обучение можно повторить в боковом меню или настройках.");OutlinedButton(onClick={onStep(4)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("tutorial-more")){Text("Попробовать другие функции")}}
+                3->item{Text("Получилось!",style=MaterialTheme.typography.headlineMedium);Text("Дело выполнено. В настоящем приложении результат появится в истории, а новый срок — в списке дел.");Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(UiSpacing.card)){Text(demo.title,style=MaterialTheme.typography.titleMedium);Text("Выполнено сегодня");val next=runCatching{Schedule.next(demo.rule(),demo.due?.let(LocalDate::parse),LocalDate.now())?.let(DataBounds::date)}.getOrNull();Text(if(next==null)"Дело отмечено в истории" else "Следующее выполнение: "+label(next.toString()))}};Text("Обучение можно повторить в боковом меню или настройках.");OutlinedButton(onClick={onStep(4)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("tutorial-more")){Text("Попробовать другие функции")}}
                 4->{
                     item{Text("Чек-лист внутри дела",style=MaterialTheme.typography.headlineMedium);Text("Например, уборка кухни состоит из нескольких действий. Отметь оба пункта, чтобы завершить тренировку.")}
-                    item{Card(border=BorderStroke(2.dp,primary)){Column(Modifier.fillMaxWidth().padding(12.dp)){
+                    item{Card(border=BorderStroke(2.dp,primary)){Column(Modifier.fillMaxWidth().padding(UiSpacing.normal)){
                         Text("Уборка кухни",style=MaterialTheme.typography.titleMedium)
                         Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=checkedFirst,onCheckedChange={checkedFirst=it},modifier=Modifier.testTag("practice-check-first"));Text("Протереть стол",Modifier.weight(1f))}
                         Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=checkedSecond,onCheckedChange={checkedSecond=it},modifier=Modifier.testTag("practice-check-second"));Text("Вымыть раковину",Modifier.weight(1f))}
@@ -698,17 +697,17 @@ private fun status(t:Task,today:LocalDate):String = when {
                 }
                 5->{
                     item{Text("Обслуживание по счётчику",style=MaterialTheme.typography.headlineMedium);Text("Фильтр меняют каждые 500 км. Последнее обслуживание было на 1 000 км. Выбери показание, при котором пора менять фильтр.")}
-                    item{Card(border=BorderStroke(2.dp,primary)){Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        listOf(1300,1499,1500).forEach{value->OutlinedButton(onClick={reading=value},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("practice-reading-"+value)){Text((if(reading==value)"Выбрано: " else "")+value+" км")}}
+                    item{Card(border=BorderStroke(2.dp,primary)){Column(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
+                        listOf(1300,1499,1500).forEach{value->OutlinedButton(onClick={reading=value},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("practice-reading-"+value)){Text((if(reading==value)"Выбрано: " else "")+value+" км")}}
                         if(reading!=0){val remaining=CounterRule(1000,500).remaining(reading.toLong());Text(if(remaining==0L)"Пора обслужить. Следующий срок будет рассчитан от нового показания." else "Ещё не пора: осталось "+remaining+" км.",color=if(remaining==0L)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}
                     }}}
                     item{Text("Открой «Вещи», добавь объект со счётчиком, затем создай обслуживание. Можно сочетать срок и показание.",style=MaterialTheme.typography.bodySmall)}
                 }
                 6->{
                     item{Text("Сохранение данных",style=MaterialTheme.typography.headlineMedium);Text("Ты меняешь телефон. Как перенести дела, историю и документы? Выбери действие.")}
-                    item{Card(border=BorderStroke(2.dp,primary)){Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        OutlinedButton(onClick={backupChoice=1},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("practice-backup-wrong")){Text("Просто удалить приложение")}
-                        OutlinedButton(onClick={backupChoice=2},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("practice-backup-right")){Text("Создать защищённую резервную копию")}
+                    item{Card(border=BorderStroke(2.dp,primary)){Column(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
+                        OutlinedButton(onClick={backupChoice=1},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("practice-backup-wrong")){Text("Просто удалить приложение")}
+                        OutlinedButton(onClick={backupChoice=2},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("practice-backup-right")){Text("Создать защищённую резервную копию")}
                         if(backupChoice!=0)Text(if(backupChoice==2)"Верно. Сохрани файл вне приложения и запомни пароль. На новом телефоне выбери «Восстановить из файла»." else "При удалении приложения локальные данные исчезнут. Сначала нужна внешняя копия.",color=if(backupChoice==2)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                     }}}
                     item{Text("Это тренировочный пример. Файл не создаётся, реальные данные не меняются.",style=MaterialTheme.typography.bodySmall)}

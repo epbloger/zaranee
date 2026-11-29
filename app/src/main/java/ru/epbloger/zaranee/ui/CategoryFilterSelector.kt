@@ -22,12 +22,12 @@ import ru.epbloger.zaranee.domain.TaskSearchIndex
         Text("Категория: "+(selected?:"Все категории"))
     }
     if(open)AlertDialog(onDismissRequest={open=false},title={Text("Категория")},text={
-        LazyColumn(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        LazyColumn(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
             if(categories.size>8||query.isNotBlank())item{OutlinedTextField(query,{query=it.take(100)},label={Text("Поиск категории")},singleLine=true,modifier=Modifier.fillMaxWidth())}
-            item{TextButton(onClick={onSelect(null);open=false},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("category-filter-all")){Text("Все категории")}}
+            item{TextButton(onClick={onSelect(null);open=false},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("category-filter-all")){Text("Все категории")}}
             if(visible.isEmpty())item{Text("Нет подходящих категорий.")}
             items(visible,key={it}){category->
-                TextButton(onClick={onSelect(category);open=false},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                TextButton(onClick={onSelect(category);open=false},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch)){
                     Text(if(category==selected)"✓ "+category else category)
                 }
             }

@@ -26,11 +26,11 @@ import ru.epbloger.zaranee.data.PersonalTemplate
             Text("Настройки и чек-листы сохранены. Вещи, показания и история не копируются.",style=MaterialTheme.typography.bodySmall)
             if(rows.size>8||query.isNotBlank())OutlinedTextField(query,{query=it.take(200);limit=12},label={Text("Найти мой шаблон")},singleLine=true,modifier=Modifier.fillMaxWidth())
             val filtered=rows.filter{it.title.contains(query,ignoreCase=true)}
-            filtered.take(limit).forEach{row->OutlinedCard{Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            filtered.take(limit).forEach{row->OutlinedCard{Column(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
                 Text(row.title,style=MaterialTheme.typography.titleMedium)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Button(enabled=enabled,onClick={onUse(row)},modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Открыть")}
-                    OutlinedButton(enabled=enabled,onClick={deleteEpoch=Reminders.epoch(context);deletingId=row.id},modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=MaterialTheme.shapes.medium,colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Удалить")}
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){
+                    Button(enabled=enabled,onClick={onUse(row)},modifier=Modifier.weight(1f).heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){Text("Открыть")}
+                    OutlinedButton(enabled=enabled,onClick={deleteEpoch=Reminders.epoch(context);deletingId=row.id},modifier=Modifier.weight(1f).heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium,colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Удалить")}
                 }
             }}}
             if(filtered.size>limit)TextButton(onClick={limit+=12}){Text("Показать ещё")}

@@ -14,25 +14,33 @@ import android.content.SharedPreferences
 
 private fun c(value:Long)=Color(value)
 private val Light=lightColorScheme(
-    primary=c(0xFF126D69),onPrimary=Color.White,primaryContainer=c(0xFFC9EEE6),onPrimaryContainer=c(0xFF064D49),
-    secondary=c(0xFF526862),onSecondary=Color.White,secondaryContainer=c(0xFFDCEBE6),onSecondaryContainer=c(0xFF294B43),
-    tertiary=c(0xFF795A2A),onTertiary=Color.White,tertiaryContainer=c(0xFFF5E2BF),onTertiaryContainer=c(0xFF785014),
-    background=c(0xFFF4F7F5),onBackground=c(0xFF233832),surface=Color.White,onSurface=c(0xFF233832),
-    surfaceVariant=c(0xFFE2EAE6),onSurfaceVariant=c(0xFF41564E),outline=c(0xFF697E75),outlineVariant=c(0xFFBDCDC5),
-    error=c(0xFF962E2E),onError=Color.White,errorContainer=c(0xFFF3D6D6),onErrorContainer=c(0xFF962E2E),
-    inverseSurface=c(0xFF233832),inverseOnSurface=c(0xFFF4F7F5),inversePrimary=c(0xFF8CDDD0),
-    surfaceContainerLowest=Color.White,surfaceContainerLow=c(0xFFF8FBF9),surfaceContainer=c(0xFFEDF3EF),surfaceContainerHigh=c(0xFFE3ECE6),surfaceContainerHighest=c(0xFFD7E4DC),surfaceTint=c(0xFF126D69)
+    primary=c(0xFF315B91),onPrimary=Color.White,primaryContainer=c(0xFFDCE8F8),onPrimaryContainer=c(0xFF1E416D),
+    secondary=c(0xFF596779),onSecondary=Color.White,secondaryContainer=c(0xFFE7ECF3),onSecondaryContainer=c(0xFF34465A),
+    tertiary=c(0xFF875713),onTertiary=Color.White,tertiaryContainer=c(0xFFF9E5BF),onTertiaryContainer=c(0xFF69420A),
+    background=c(0xFFF6F5F2),onBackground=c(0xFF202B38),surface=Color.White,onSurface=c(0xFF202B38),
+    surfaceVariant=c(0xFFE8EBEF),onSurfaceVariant=c(0xFF4C5868),outline=c(0xFF727F8D),outlineVariant=c(0xFFD3D9E1),
+    error=c(0xFFAA303B),onError=Color.White,errorContainer=c(0xFFFFE0E2),onErrorContainer=c(0xFF831E29),
+    inverseSurface=c(0xFF202B38),inverseOnSurface=c(0xFFF6F5F2),inversePrimary=c(0xFFA9C9F5),
+    surfaceContainerLowest=Color.White,surfaceContainerLow=c(0xFFF9F8F6),surfaceContainer=c(0xFFF0F0EF),surfaceContainerHigh=c(0xFFE9ECF0),surfaceContainerHighest=c(0xFFDFE4EA),surfaceTint=c(0xFF315B91)
 )
 private val Dark=darkColorScheme(
-    primary=c(0xFF8CDDD0),onPrimary=c(0xFF043B36),primaryContainer=c(0xFF164E47),onPrimaryContainer=c(0xFFD4FFF3),
-    secondary=c(0xFFB7D3C8),onSecondary=c(0xFF25473C),secondaryContainer=c(0xFF164E47),onSecondaryContainer=c(0xFFD4FFF3),
-    tertiary=c(0xFFEBCB92),onTertiary=c(0xFF4E370F),tertiaryContainer=c(0xFF584321),onTertiaryContainer=c(0xFFFFE7B7),
-    background=c(0xFF14231F),onBackground=c(0xFFE2F1E9),surface=c(0xFF20322C),onSurface=c(0xFFE2F1E9),
-    surfaceVariant=c(0xFF30463D),onSurfaceVariant=c(0xFFC4D8CC),outline=c(0xFF9FB6A9),outlineVariant=c(0xFF435D50),
-    error=c(0xFFFFB3B3),onError=c(0xFF641919),errorContainer=c(0xFF632B2B),onErrorContainer=c(0xFFFFDADA),
-    inverseSurface=c(0xFFE2F1E9),inverseOnSurface=c(0xFF20322C),inversePrimary=c(0xFF126D69),
-    surfaceContainerLowest=c(0xFF0E1C17),surfaceContainerLow=c(0xFF1A2B24),surfaceContainer=c(0xFF20322C),surfaceContainerHigh=c(0xFF293D33),surfaceContainerHighest=c(0xFF354A3E),surfaceTint=c(0xFF8CDDD0)
+    primary=c(0xFFA9C9F5),onPrimary=c(0xFF17365C),primaryContainer=c(0xFF294D78),onPrimaryContainer=c(0xFFE3EEFC),
+    secondary=c(0xFFB8C6D9),onSecondary=c(0xFF283A50),secondaryContainer=c(0xFF344357),onSecondaryContainer=c(0xFFE0E8F4),
+    tertiary=c(0xFFF2CC89),onTertiary=c(0xFF513304),tertiaryContainer=c(0xFF5C411C),onTertiaryContainer=c(0xFFFFE8BD),
+    background=c(0xFF161E28),onBackground=c(0xFFE8EDF5),surface=c(0xFF222D3A),onSurface=c(0xFFE8EDF5),
+    surfaceVariant=c(0xFF344151),onSurfaceVariant=c(0xFFC9D3E2),outline=c(0xFF9DAABB),outlineVariant=c(0xFF4A5768),
+    error=c(0xFFFFB3BC),onError=c(0xFF641722),errorContainer=c(0xFF662B35),onErrorContainer=c(0xFFFFDCE1),
+    inverseSurface=c(0xFFE8EDF5),inverseOnSurface=c(0xFF222D3A),inversePrimary=c(0xFF315B91),
+    surfaceContainerLowest=c(0xFF101720),surfaceContainerLow=c(0xFF1B2530),surfaceContainer=c(0xFF222D3A),surfaceContainerHigh=c(0xFF2C3846),surfaceContainerHighest=c(0xFF374454),surfaceTint=c(0xFFA9C9F5)
 )
+internal object UiSpacing {
+    val tiny=4.dp
+    val small=8.dp
+    val normal=12.dp
+    val card=16.dp
+    val screen=16.dp
+    val touch=48.dp
+}
 private val Type=Typography(
     headlineLarge=TextStyle(fontWeight=FontWeight.Bold,fontSize=30.sp,lineHeight=37.sp),
     headlineMedium=TextStyle(fontWeight=FontWeight.SemiBold,fontSize=26.sp,lineHeight=33.sp),

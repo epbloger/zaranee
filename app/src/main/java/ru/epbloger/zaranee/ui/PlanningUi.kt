@@ -21,9 +21,9 @@ import java.util.Locale
     val result=remember(inputs,today,capacity){LoadPlanner.plan(today,capacity,inputs)}
     val titles=active.associate{it.id to it.title}
     val fmt=DateTimeFormatter.ofPattern("EEE dd.MM",Locale.forLanguageTag("ru"))
-    AlertDialog(onDismissRequest=onClose,title={Text("Распределить нагрузку")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    AlertDialog(onDismissRequest=onClose,title={Text("Распределить нагрузку")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
         Text("Сколько времени есть на дела в день?")
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(30,60,120).forEach{m->FilterChip(selected=capacity==m,onClick={capacity=m},label={Text("$m мин")})}}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){listOf(30,60,120).forEach{m->FilterChip(selected=capacity==m,onClick={capacity=m},label={Text("$m мин")})}}
         Text("Строгие сроки, дела по счётчику и дела без разрешённого переноса остаются на месте.",style=MaterialTheme.typography.bodySmall)
         for((date,before) in result.before){
             val after=result.after.getValue(date)

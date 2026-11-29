@@ -33,7 +33,7 @@ internal object TemplateCatalog{
     val seasonal=remember(templates,LocalDate.now().monthValue){val ids=SeasonalIdeas.ids(LocalDate.now().monthValue);templates.filter{it.id in ids}}
     val selected=picked.split(",").filter{it.isNotBlank()}.toSet()
     val filtered=templates.filter{(category=="Все"||it.category==category)&&it.title.lowercase().replace('ё','е').contains(query.lowercase().replace('ё','е'))}
-    Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
         Text("Шаблоны",style=MaterialTheme.typography.headlineMedium)
         personalContent()
         Text("${templates.size} готовых идей. Сроки можно изменить перед сохранением.")
@@ -45,9 +45,9 @@ internal object TemplateCatalog{
             }
         }
         OutlinedTextField(query,{query=it.take(200);limit=24},label={Text("Найти шаблон")},singleLine=true,modifier=Modifier.fillMaxWidth())
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){(listOf("Все")+templates.map{it.category}.distinct()).forEach{c->FilterChip(selected=category==c,onClick={category=c;limit=24},label={Text(c)})}}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){(listOf("Все")+templates.map{it.category}.distinct()).forEach{c->FilterChip(selected=category==c,onClick={category=c;limit=24},label={Text(c)})}}
         if(selected.isNotEmpty())Button(onClick={confirm=true},modifier=Modifier.fillMaxWidth()){Text("Добавить выбранные · ${selected.size}")}
-        filtered.take(limit).forEach{t->Card{Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+        filtered.take(limit).forEach{t->Card{Row(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalAlignment=Alignment.CenterVertically){
             Checkbox(checked=t.id in selected,onCheckedChange={on->picked=(if(on)selected+t.id else selected-t.id).joinToString(",")})
             Column(Modifier.weight(1f)){Text(t.title,style=MaterialTheme.typography.titleMedium);Text(if(t.days==null)"Без срока · настрой сам" else "Примерно каждые ${t.days} дн. · ${t.minutes} мин",style=MaterialTheme.typography.bodySmall);if(t.review)Text("Уточни подходящий срок",style=MaterialTheme.typography.labelSmall)}
             TextButton(onClick={onPick(t)}){Text("Открыть")}
@@ -61,11 +61,11 @@ internal object TemplateCatalog{
     var minutes by rememberSaveable{mutableIntStateOf(15)}
     val eligible=tasks.filter{!it.deleted&&!it.closed&&!it.paused&&(isDue(it,today,assets)||it.due==null&&it.counterStep==null)}
     val selected=selectTasks(minutes,eligible.map{t->Candidate(t.id,t.minutes,when{t.due!=null&&t.due<today.toString()->3;isDue(t,today,assets)->2;else->1})})
-    AlertDialog(onDismissRequest=onClose,title={Text("Есть свободное время?")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    AlertDialog(onDismissRequest=onClose,title={Text("Есть свободное время?")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
         Text("Выбери, сколько минут у тебя есть. Подберём актуальные дела.")
-        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(5,15,30,60).forEach{m->FilterChip(selected=minutes==m,onClick={minutes=m},label={Text(m.toString())})}}
+        Row(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){listOf(5,15,30,60).forEach{m->FilterChip(selected=minutes==m,onClick={minutes=m},label={Text(m.toString())})}}
         Text("Подходящие дела · ${selected.sumOf{it.minutes}} мин")
         if(selected.isEmpty())Text("Нет подходящих дел на это время.")
-        selected.take(20).forEach{c->val task=eligible.first{it.id==c.id};OutlinedCard(onClick={onTask(c.id)}){Row(Modifier.fillMaxWidth().padding(12.dp)){Text(task.title,Modifier.weight(1f));Text("${task.minutes} мин")}}}
+        selected.take(20).forEach{c->val task=eligible.first{it.id==c.id};OutlinedCard(onClick={onTask(c.id)}){Row(Modifier.fillMaxWidth().padding(UiSpacing.normal)){Text(task.title,Modifier.weight(1f));Text("${task.minutes} мин")}}}
     }},confirmButton={TextButton(onClick=onClose){Text("Готово")}})
 }

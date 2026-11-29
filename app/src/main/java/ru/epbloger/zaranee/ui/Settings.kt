@@ -22,7 +22,7 @@ internal fun contextTipKeys()=tips.keys
     val prefs=remember{context.getSharedPreferences("context_tips",0)}
     var shown by remember(tab){mutableStateOf(!prefs.getBoolean("hide_all",false)&&!prefs.getBoolean("seen_"+tab,false))}
     val tip=tips[tab]?:return
-    if(shown)OutlinedCard{Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+    if(shown)OutlinedCard{Column(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
         Text(tip.first,style=MaterialTheme.typography.titleMedium)
         Text(tip.second,style=MaterialTheme.typography.bodySmall)
         TextButton(onClick={prefs.edit().putBoolean("seen_"+tab,true).apply();shown=false}){Text("Понятно")}
@@ -35,16 +35,16 @@ internal fun contextTipKeys()=tips.keys
     val tipsPrefs=remember{context.getSharedPreferences("context_tips",0)}
     var theme by remember{mutableStateOf(prefs.getString("theme","system"))}
     var hideTips by remember{mutableStateOf(tipsPrefs.getBoolean("hide_all",false))}
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
         Text("Настройки",style=MaterialTheme.typography.headlineMedium)
         Text("Внешний вид",style=MaterialTheme.typography.titleLarge)
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("system" to "Системная","light" to "Светлая","dark" to "Тёмная").forEach{(key,label)->FilterChip(selected=theme==key,onClick={theme=key;prefs.edit().putString("theme",key).apply()},label={Text(label)})}}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){listOf("system" to "Системная","light" to "Светлая","dark" to "Тёмная").forEach{(key,label)->FilterChip(selected=theme==key,onClick={theme=key;prefs.edit().putString("theme",key).apply()},label={Text(label)})}}
         HorizontalDivider()
         Text("Управление",style=MaterialTheme.typography.titleLarge)
-        OutlinedButton(onClick=onReminders,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Напоминания")}
-        OutlinedButton(onClick=onBackup,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Резервные копии")}
-        OutlinedButton(onClick=onLock,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("PIN и биометрия")}
-        OutlinedButton(onClick=onTutorial,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Повторить обучение")}
+        OutlinedButton(onClick=onReminders,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){Text("Напоминания")}
+        OutlinedButton(onClick=onBackup,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){Text("Резервные копии")}
+        OutlinedButton(onClick=onLock,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){Text("PIN и биометрия")}
+        OutlinedButton(onClick=onTutorial,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){Text("Повторить обучение")}
         Row(verticalAlignment=Alignment.CenterVertically){Text("Скрыть подсказки",Modifier.weight(1f));Switch(checked=hideTips,onCheckedChange={hideTips=it;tipsPrefs.edit().putBoolean("hide_all",it).apply()})}
         TextButton(onClick={tipsPrefs.edit().clear().apply();hideTips=false}){Text("Показать подсказки заново")}
     }

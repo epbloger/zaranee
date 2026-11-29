@@ -1,6 +1,9 @@
 package ru.epbloger.zaranee.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import ru.epbloger.zaranee.domain.Money
@@ -55,9 +58,9 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     val projections=remember(active,month,today){active.flatMap{task->ru.epbloger.zaranee.domain.CalendarProjection.dates(task.rule(),task.due?.let(LocalDate::parse),task.originalDue?.let(LocalDate::parse),today,month.atDay(1),month.atEndOfMonth()).map{occurrence->task to occurrence}}}
     val byDate=remember(projections){projections.groupBy{it.second.date.toString()}}
     val counts=remember(byDate){byDate.mapValues{it.value.size}}
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
         Text("Календарь",style=MaterialTheme.typography.headlineMedium)
-        Card{Column(Modifier.fillMaxWidth().padding(8.dp)){
+        Card{Column(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                 IconButton(enabled=month>YearMonth.of(1900,1),onClick={monthKey=month.minusMonths(1).toString();selected=month.minusMonths(1).atDay(1).toString()}){Icon(Icons.Default.ChevronLeft,"Предыдущий месяц")}
                 Text(title.replaceFirstChar{it.titlecase()},modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
@@ -74,19 +77,31 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                             val date=month.atDay(day).toString()
                             val count=counts[date]?:0
                             val chosen=selected==date
-                            Surface(onClick={selected=date},modifier=Modifier.weight(1f).heightIn(min=48.dp).semantics{contentDescription=LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru")))+", дел: "+count},shape=MaterialTheme.shapes.small,color=if(chosen)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface){
-                                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){Text(day.toString(),color=if(chosen)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface);if(count>0)Text(if(count>99)"99+" else count.toString(),maxLines=1,style=MaterialTheme.typography.labelSmall,color=if(chosen)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary)}
+                            val isToday=date==today.toString()
+                            Surface(onClick={selected=date},modifier=Modifier.weight(1f).heightIn(min=UiSpacing.touch).semantics{
+                                contentDescription=LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru")))+", дел: "+count
+                            }.testTag("calendar-day-"+date),shape=MaterialTheme.shapes.small,color=MaterialTheme.colorScheme.surface){
+                                Column(Modifier.fillMaxWidth().padding(vertical=UiSpacing.tiny),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny,Alignment.CenterVertically)){
+                                    Surface(shape=CircleShape,color=if(chosen)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                        border=if(isToday&&!chosen)BorderStroke(1.dp,MaterialTheme.colorScheme.primary)else null){
+                                        Box(Modifier.sizeIn(minWidth=32.dp,minHeight=32.dp).padding(horizontal=UiSpacing.tiny,vertical=2.dp),contentAlignment=Alignment.Center){
+                                            Text(day.toString(),maxLines=1,color=if(chosen)MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+                                    Box(Modifier.size(5.dp).background(if(count>0)MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,CircleShape))
+                                }
                             }
                         }
                     }
                 }
             }
-            TextButton(onClick={monthKey=YearMonth.from(today).toString();selected=today.toString()}){Text("Сегодня")}
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){Box(Modifier.size(5.dp).background(MaterialTheme.colorScheme.primary,CircleShape));Text("Есть дела",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};TextButton(onClick={monthKey=YearMonth.from(today).toString();selected=today.toString()}){Text("Сегодня")}}
         }}
         Text(LocalDate.parse(selected).format(DateTimeFormatter.ofPattern("d MMMM",Locale.forLanguageTag("ru"))),style=MaterialTheme.typography.titleLarge)
         val dayTasks=byDate[selected].orEmpty()
+        if(dayTasks.isNotEmpty())Text("Дел: "+dayTasks.size,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(dayTasks.isEmpty())Text("На этот день нет назначенных дел.")
-        dayTasks.take(dayLimit).forEach{(t,occurrence)->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(14.dp)){Text(t.title,style=MaterialTheme.typography.titleMedium);if(occurrence.projected)Text("Ориентировочно",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.tertiary);Text("${t.minutes} мин · ${t.category}");t.assetId?.let{assetsById[it]}?.let{Text(it.title)}}}}
+        dayTasks.take(dayLimit).forEach{(t,occurrence)->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(UiSpacing.card)){Text(t.title,style=MaterialTheme.typography.titleMedium);if(occurrence.projected)Text("Ориентировочно",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.tertiary);Text("${t.minutes} мин · ${t.category}");t.assetId?.let{assetsById[it]}?.let{Text(it.title)}}}}
         if(dayTasks.size>dayLimit)OutlinedButton(onClick={dayLimit+=30},modifier=Modifier.fillMaxWidth()){Text("Показать ещё · "+(dayTasks.size-dayLimit))}
         Text("Ближайший срок — назначенный. Последующие повторения на год вперёд — ориентировочные; они могут измениться после выполнения или переноса.",style=MaterialTheme.typography.bodySmall)
         CalendarExportPanel(dao,active.any{it.due!=null})
@@ -111,16 +126,16 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     val reminderContext=androidx.compose.ui.platform.LocalContext.current
     var busy by remember{mutableStateOf(false)}
     fun action(expectedEpoch:Long=ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext),block:suspend ()->Unit){if(busy)return;busy=true;scope.launch{try{ru.epbloger.zaranee.notifications.Reminders.withDataLock{if(ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext)==expectedEpoch)block()else error="Данные изменились. Открой вещь заново."}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Не удалось сохранить. Проверь введённые данные."}finally{busy=false}}}
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
         Text("Мои вещи",style=MaterialTheme.typography.headlineMedium)
-        Button(enabled=!busy,onClick={draftEpoch=ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext);add=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("asset-add")){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Добавить вещь")}
+        Button(enabled=!busy,onClick={draftEpoch=ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext);add=true},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("asset-add")){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Добавить вещь")}
         if(assets.isEmpty())Text("Добавь автомобиль, технику или другую вещь, чтобы вести историю обслуживания.")
         if(assets.size>5||assetQuery.isNotBlank())OutlinedTextField(assetQuery,{assetQuery=it.take(200);assetLimit=25},label={Text("Найти вещь")},singleLine=true,modifier=Modifier.fillMaxWidth())
         if(assets.any{it.archived})FilterChip(selected=showArchived,onClick={showArchived=!showArchived;assetLimit=25},label={Text("Показать архивные")})
         if(assets.isNotEmpty()&&visibleAssets.isEmpty())Text("Нет подходящих вещей.")
         visibleAssets.take(assetLimit).forEach{a->
             val linked=linkedByAsset[a.id].orEmpty()
-            Card{Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Card{Column(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
                 Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Inventory2,null);Spacer(Modifier.width(8.dp));Text(a.title,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);IconButton(onClick={expandedId=if(expandedId==a.id)null else a.id}){Icon(if(expandedId==a.id)Icons.Default.ExpandLess else Icons.Default.ExpandMore,"Подробнее")}}
                 if(a.model.isNotBlank())Text(a.model)
                 if(a.archived)Text("В архиве")
@@ -144,7 +159,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                     val rate=remember(readings,a.reading,today,zone){
                         a.reading?.let{current->CounterForecast.rate(readings.map{r->CounterForecast.Sample(java.time.Instant.ofEpochMilli(r.recordedAt).atZone(zone).toLocalDate(),r.value)},current,today)}
                     }
-                    linked.take(linkedLimit).forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(12.dp)){
+                    linked.take(linkedLimit).forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(UiSpacing.normal)){
                         Text(t.title)
                         TaskDeadline(t,today,a)
                         counterLabel(t,a)?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
@@ -203,7 +218,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     val initialDraft=rememberSaveable{draft}
     var discard by rememberSaveable{mutableStateOf(false)}
     val dismiss={if(!saving){if(draft!=initialDraft)discard=true else onClose()}}
-    AlertDialog(onDismissRequest=dismiss,title={Text(if(initial==null)"Новая вещь" else "Редактировать вещь")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    AlertDialog(onDismissRequest=dismiss,title={Text(if(initial==null)"Новая вещь" else "Редактировать вещь")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
         OutlinedTextField(title,{title=it.take(201)},label={Text("Название")},modifier=Modifier.fillMaxWidth().testTag("asset-title"),singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})
         if(initial==null)Text("Например, автомобиль, кофемашина или фильтр воды.",style=MaterialTheme.typography.bodySmall)
         TextButton(onClick={detailsOpen=!showDetails},enabled=detailsValid,modifier=Modifier.testTag("asset-details")){Text(if(!detailsValid)"Исправь данные о вещи" else if(showDetails)"Скрыть детали" else "Добавить данные о вещи")}

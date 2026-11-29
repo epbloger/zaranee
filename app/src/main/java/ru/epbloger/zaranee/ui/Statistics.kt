@@ -36,7 +36,7 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     val initialDraft=rememberSaveable{draft}
     var discard by rememberSaveable{mutableStateOf(false)}
     val dismiss={if(draft!=initialDraft)discard=true else onClose()}
-    AlertDialog(onDismissRequest=dismiss,title={Text("Выполнение дела")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    AlertDialog(onDismissRequest=dismiss,title={Text("Выполнение дела")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
         Text(task.title,style=MaterialTheme.typography.titleMedium)
         if(!task.checklistComplete())Text("При сохранении дело будет полностью выполнено, включая оставшиеся пункты чек-листа.")
         OutlinedButton(enabled=task.counterStep==null,onClick={picker=true},modifier=Modifier.fillMaxWidth()){Text("Дата: "+dateLabel(date))}
@@ -53,7 +53,7 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     }
 }
 @Composable internal fun HistoryCard(c:Completion,asset:Asset?,onUndo:(()->Unit)?=null){
-    Card{Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+    Card{Column(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
         Text(c.title,style=MaterialTheme.typography.titleMedium)
         Text((if(c.skipped)"Пропущено " else "Выполнено ")+dateLabel(c.completed))
         Text(c.category,style=MaterialTheme.typography.bodySmall)
@@ -86,21 +86,21 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     val total=costs.sumOf{it.costMinor!!}
     val actual=done.filter{it.actualMinutes!=null}.sumOf{it.actualMinutes!!.toLong()}
     val estimated=done.filter{it.actualMinutes==null}.sumOf{it.minutes.toLong()}
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
         Text("Статистика",style=MaterialTheme.typography.headlineMedium)
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Неделя","Месяц","Год","Всё").forEach{p->FilterChip(selected=period==p,onClick={period=p},label={Text(p)})}}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){listOf("Неделя","Месяц","Год","Всё").forEach{p->FilterChip(selected=period==p,onClick={period=p},label={Text(p)})}}
         Box{OutlinedButton(onClick={categoriesExpanded=true},modifier=Modifier.fillMaxWidth()){Text(category?:"Все категории")};DropdownMenu(expanded=categoriesExpanded,onDismissRequest={categoriesExpanded=false}){DropdownMenuItem(text={Text("Все категории")},onClick={category=null;categoriesExpanded=false});(history.map{it.category}+tasks.map{it.category}).distinct().sorted().forEach{c->DropdownMenuItem(text={Text(if(c=="Все категории")"Категория: "+c else c)},onClick={category=c;categoriesExpanded=false})}}}
         if(assets.isNotEmpty())Box{OutlinedButton(onClick={assetsExpanded=true},modifier=Modifier.fillMaxWidth()){Text(assets.firstOrNull{it.id==assetId}?.title?:"Все вещи")};DropdownMenu(expanded=assetsExpanded,onDismissRequest={assetsExpanded=false}){DropdownMenuItem(text={Text("Все вещи")},onClick={assetId=null;assetsExpanded=false});assets.forEach{a->DropdownMenuItem(text={Text(a.title)},onClick={assetId=a.id;assetsExpanded=false})}}}
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("Выполнено",done.size.toString(),Modifier.weight(1f));Metric("Вовремя",if(scheduled.isEmpty())"—" else "${scheduled.count{it.completed<=it.scheduled!!}*100/scheduled.size}%",Modifier.weight(1f))}
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("Расходы",if(costs.isEmpty())"—" else Money.rubles(total),Modifier.weight(1f));Metric("Пропущено",filtered.count{it.skipped}.toString(),Modifier.weight(1f))}
+        Row(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){Metric("Выполнено",done.size.toString(),Modifier.weight(1f));Metric("Вовремя",if(scheduled.isEmpty())"—" else "${scheduled.count{it.completed<=it.scheduled!!}*100/scheduled.size}%",Modifier.weight(1f))}
+        Row(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){Metric("Расходы",if(costs.isEmpty())"—" else Money.rubles(total),Modifier.weight(1f));Metric("Пропущено",filtered.count{it.skipped}.toString(),Modifier.weight(1f))}
         TextButton(onClick={showTiming=!showTiming},modifier=Modifier.testTag("deadline-statistics")){Text(if(showTiming)"Скрыть соблюдение сроков" else "Подробнее о сроках")}
-        if(showTiming)OutlinedCard{Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        if(showTiming)OutlinedCard{Column(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
             Text("Вовремя: "+timing.onTime+" · с опозданием: "+timing.late)
             Text("Просрочено сейчас: "+overdue)
             if(timing.late>0)Text("Среднее опоздание: "+String.format(Locale.forLanguageTag("ru"),"%.1f",timing.averageLateDays)+" дн.")
             Text("По назначенным датам выполненных дел. Дела без срока и пропуски не учитываются. Текущая просрочка не зависит от периода.",style=MaterialTheme.typography.bodySmall)
         }}
-        Card{Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){Text("Время",style=MaterialTheme.typography.titleMedium);Text("Фактическое: ${actual/60} ч ${actual%60} мин");Text("По оценке: ${estimated/60} ч ${estimated%60} мин");Text("Расходы указаны в ${costs.size} из ${done.size} выполнений.",style=MaterialTheme.typography.bodySmall)}}
+        Card{Column(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){Text("Время",style=MaterialTheme.typography.titleMedium);Text("Фактическое: ${actual/60} ч ${actual%60} мин");Text("По оценке: ${estimated/60} ч ${estimated%60} мин");Text("Расходы указаны в ${costs.size} из ${done.size} выполнений.",style=MaterialTheme.typography.bodySmall)}}
         if(done.isEmpty())Text("За выбранный период пока нет выполненных дел. Попробуй изменить фильтры.")
         else{
             Text("Выполнения по категориям",style=MaterialTheme.typography.titleLarge)
@@ -110,10 +110,10 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
             val dates=(6 downTo 0).map{today.minusDays(it.toLong())}
             val counts=dates.map{d->done.count{it.completed==d.toString()}}
             val max=(counts.maxOrNull()?:0).coerceAtLeast(1)
-            dates.zip(counts).forEach{(date,n)->Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Text(date.format(DateTimeFormatter.ofPattern("dd.MM")),Modifier.width(48.dp));LinearProgressIndicator(progress={n.toFloat()/max},modifier=Modifier.weight(1f).height(8.dp));Text(n.toString())}}
+            dates.zip(counts).forEach{(date,n)->Row(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Text(date.format(DateTimeFormatter.ofPattern("dd.MM")),Modifier.width(48.dp));LinearProgressIndicator(progress={n.toFloat()/max},modifier=Modifier.weight(1f).height(8.dp));Text(n.toString())}}
         }
     }
 }
 @Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier){
-    Card(modifier=modifier,colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(12.dp)){Text(label,style=MaterialTheme.typography.labelMedium);Text(value,style=MaterialTheme.typography.titleLarge)}}
+    Card(modifier=modifier,colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(UiSpacing.normal)){Text(label,style=MaterialTheme.typography.labelMedium);Text(value,style=MaterialTheme.typography.titleLarge)}}
 }

@@ -27,10 +27,10 @@ internal fun draftFingerprint(vararg values:Any?):String=values.joinToString("")
     var picker by rememberSaveable{mutableStateOf(false)}
     val selected=DataBounds.parse(selection)
     val format=DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))
-    AlertDialog(onDismissRequest=onClose,title={Text("Перенести дело")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    AlertDialog(onDismissRequest=onClose,title={Text("Перенести дело")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
         Text(task.title,style=MaterialTheme.typography.titleMedium)
         Text("Текущий срок: "+due.format(format))
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){
             val choices=listOf("Сегодня" to today,"Завтра" to today.plusDays(1),"Через неделю" to today.plusWeeks(1))
             choices.filter{it.second in DataBounds.earliest..DataBounds.latest}.forEach{(label,date)->FilterChip(selected=selected==date,onClick={selection=date.toString()},label={Text(label)})}
         }

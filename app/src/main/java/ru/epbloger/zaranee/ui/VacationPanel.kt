@@ -37,7 +37,7 @@ import java.time.format.DateTimeFormatter
     }
     if(open){
         Text("Обычные уведомления временно на паузе. Строгие сроки и высокая важность — без изменений. Даты дел не сдвигаются.",style=MaterialTheme.typography.bodySmall)
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
             listOf(7L,14L,30L).forEach{days->OutlinedButton(enabled=!busy,onClick={apply(today.plusDays(days-1))}){Text("$days дн.")}}
         }
         if(active)TextButton(enabled=!busy,onClick={apply(null)},modifier=Modifier.fillMaxWidth()){Text("Завершить отпуск")}

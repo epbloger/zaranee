@@ -20,7 +20,7 @@ import ru.epbloger.zaranee.domain.TaskSearchIndex
         assets.filter{(!it.archived||it.id==selected)&&TaskSearchIndex.normalize(it.title+" "+it.model+" "+it.serial).contains(q)}
     }
     OutlinedButton(onClick={query="";open=true},modifier=Modifier.fillMaxWidth()){Text(current?.title?:"Без вещи")}
-    if(open)AlertDialog(onDismissRequest={open=false},title={Text("Выбрать вещь")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+    if(open)AlertDialog(onDismissRequest={open=false},title={Text("Выбрать вещь")},text={Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
         OutlinedTextField(query,{query=it.take(200)},label={Text("Поиск")},singleLine=true,modifier=Modifier.fillMaxWidth())
         TextButton(onClick={onSelect(null);open=false}){Text("Без вещи")}
         if(results.isEmpty())Text("Ничего не найдено")
