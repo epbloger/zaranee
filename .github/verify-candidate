@@ -1,1 +1,1 @@
-Candidate 33: verify completed intraday checkbox accessibility state, independent marks and all existing regressions.
+Candidate 34: preserve all acceptance tests; fresh uninstall/install avoids Android 13 asynchronous clearApplicationUserData killing the first-launch process.

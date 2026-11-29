@@ -27,22 +27,34 @@ if [[ -d app/build/outputs/connected_android_test_additional_output ]]; then
 fi
 adb logcat -d -t 5000 > "$out/logcat.txt" || true
 if [[ "$status" -ne 0 ]]; then exit "$status"; fi
-# Connected tests can uninstall the tested APK. Reinstall the exact build before launch.
+# Connected tests may leave package state behind. Uninstall before installing the exact APK.
+# Do not run pm clear after installation: Android 13 can asynchronously force-stop
+# the newly launched process after pm clear has already returned Success.
 package=ru.epbloger.zaranee
 apk=app/build/outputs/apk/debug/app-debug.apk
 stage=install
 test -s "$apk"
 sha256sum "$apk" | tee "$out/apk-sha256.txt"
-adb install -r "$apk" 2>&1 | tee "$out/install.txt"
+stage=fresh-install
+if adb shell pm path "$package" | tr -d '\r' | grep '^package:' > /dev/null; then
+  adb uninstall "$package" 2>&1 | tee "$out/uninstall.txt"
+  grep -qx 'Success' <(tr -d '\r' < "$out/uninstall.txt")
+fi
+# Require package removal before installing; never grant notification permission via adb.
+if adb shell pm path "$package" | tr -d '\r' | grep '^package:' > /dev/null; then
+  echo "::error::Old package is still installed"
+  exit 1
+fi
+adb install "$apk" 2>&1 | tee "$out/install.txt"
 grep -qx 'Success' <(tr -d '\r' < "$out/install.txt")
 adb shell pm path "$package" | tee "$out/package.txt"
 grep -q '^package:' "$out/package.txt"
 stage=launch
-# Fresh emulator state only, after all database/instrumentation tests have completed.
+# Fresh install must begin with POST_NOTIFICATIONS not granted.
 if (( api >= 33 )); then
-  adb shell pm clear "$package" | tr -d '\r' | grep -qx Success
+  adb shell dumpsys package "$package" > "$out/notification-permission-before.txt"
+  grep -q 'android.permission.POST_NOTIFICATIONS: granted=false' "$out/notification-permission-before.txt"
 fi
-adb shell am force-stop "$package"
 adb shell am start -W -n "$package/.MainActivity" 2>&1 | tee "$out/launch.txt"
 grep -q '^Status: ok' "$out/launch.txt"
 if grep -qiE 'Error:|Exception|Error type' "$out/launch.txt"; then exit 1; fi
@@ -64,7 +76,12 @@ PY
     fi
     sleep 1
   done
-  test -n "$coords"
+  if [[ -z "$coords" ]]; then
+    adb shell dumpsys activity activities > "$out/permission-activities.txt" || true
+    adb shell dumpsys package "$package" > "$out/notification-permission.txt" || true
+    echo "::error::First-launch permission dialog was not displayed"
+    exit 1
+  fi
   adb exec-out screencap -p > "$out/permission-screen.png"
   read -r x y <<< "$coords"
   adb shell input tap "$x" "$y"
