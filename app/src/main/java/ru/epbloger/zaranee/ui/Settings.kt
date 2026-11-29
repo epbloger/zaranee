@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
 private val tips=mapOf(
@@ -29,7 +30,7 @@ internal fun contextTipKeys()=tips.keys
     }}
 }
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun SettingsPanel(onBackup:()->Unit,onLock:()->Unit,onReminders:()->Unit,onTutorial:()->Unit){
+@Composable internal fun SettingsPanel(onBackup:()->Unit,onLock:()->Unit,onReminders:()->Unit,onTutorial:()->Unit,onCategories:()->Unit={}){
     val context=LocalContext.current
     val prefs=remember{context.getSharedPreferences("appearance",0)}
     val tipsPrefs=remember{context.getSharedPreferences("context_tips",0)}
@@ -42,6 +43,7 @@ internal fun contextTipKeys()=tips.keys
         HorizontalDivider()
         Text("Управление",style=MaterialTheme.typography.titleLarge)
         OutlinedButton(onClick=onReminders,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Напоминания")}
+        OutlinedButton(onClick=onCategories,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("manage-categories"),shape=UiSpacing.buttonShape){Text("Категории")}
         OutlinedButton(onClick=onBackup,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Резервные копии")}
         OutlinedButton(onClick=onLock,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("PIN и биометрия")}
         OutlinedButton(onClick=onTutorial,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Повторить обучение")}

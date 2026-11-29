@@ -344,6 +344,40 @@ abstract class TaskDao {
         val c=Completion(taskId=t.id,title=t.title,completed=today.toString(),scheduled=t.due,nextDue=next,previousClosed=t.closed,revision=DataBounds.revision(t.revision),minutes=t.minutes,category=t.category,assetId=t.assetId,skipped=true,previousOriginalDue=t.originalDue,checklist=t.checklist,previousCheckedMask=t.checkedMask)
         insertCompletion(c);update(t.copy(due=next,closed=t.mode==Mode.ONCE.name,revision=c.revision,originalDue=null,checkedMask=0,occurrence=DataBounds.revision(t.occurrence)));return c.id
     }
+    @Query("SELECT DISTINCT category FROM tasks UNION SELECT DISTINCT category FROM completions") abstract fun usedCategories():Flow<List<String>>
+    @Query("SELECT * FROM tasks WHERE category=:name") protected abstract suspend fun categoryTasks(name:String):List<Task>
+    @Query("UPDATE completions SET category=:target WHERE category=:source") protected abstract suspend fun reclassifyHistory(source:String,target:String):Int
+    @Update protected abstract suspend fun updateTemplate(row:PersonalTemplate)
+    /** Rename or remove a label, never delete its content. All references move atomically. */
+    @Transaction open suspend fun reclassifyCategory(source:String,target:String):Boolean{
+        require(source.isNotBlank()&&source.length<=100&&source!="Без категории")
+        require(target.isNotBlank()&&target==target.trim()&&target.length<=100&&source!=target)
+        val affected=categoryTasks(source)
+        val templates=allPersonalTemplates().mapNotNull{it.withCategory(source,target)}
+        // Revision changes reject stale widget/editor actions; the schedule itself stays unchanged.
+        for(t in affected)update(t.copy(category=target,revision=DataBounds.revision(t.revision)))
+        val count=reclassifyHistory(source,target)
+        for(row in templates)updateTemplate(row)
+        return affected.isNotEmpty()||count>0||templates.isNotEmpty()
+    }
+    @Query("SELECT DISTINCT taskId FROM completions WHERE createdFollowUpId=:id AND taskId!=:id") protected abstract suspend fun parentTaskIds(id:String):List<String>
+    @Query("UPDATE completions SET createdFollowUpId=NULL WHERE createdFollowUpId=:id") protected abstract suspend fun unlinkFollowUp(id:String)
+    @Query("DELETE FROM completions WHERE taskId=:id") protected abstract suspend fun purgeTaskHistory(id:String)
+    @Query("DELETE FROM tasks WHERE id=:id AND deleted=1 AND revision=:expectedRevision") protected abstract suspend fun purgeTaskRow(id:String,expectedRevision:Long):Int
+    /** Explicit permanent deletion of one trashed task and only its history. */
+    @Transaction open suspend fun purgeDeletedTask(id:String,expectedRevision:Long):Boolean{
+        val t=get(id)?:return false
+        if(!t.deleted||t.revision!=expectedRevision)return false
+        // Keep parent history and any generated children. Invalidate undo receipts referring to this row.
+        for(parentId in parentTaskIds(id)){
+            val parent=requireNotNull(get(parentId))
+            update(parent.copy(revision=DataBounds.revision(parent.revision)))
+        }
+        unlinkFollowUp(id)
+        purgeTaskHistory(id)
+        check(purgeTaskRow(id,expectedRevision)==1)
+        return true
+    }
     @Transaction open suspend fun setDeleted(id:String,expectedRevision:Long,deleted:Boolean):Boolean {
         val t=get(id) ?: return false
         if(t.revision!=expectedRevision) return false

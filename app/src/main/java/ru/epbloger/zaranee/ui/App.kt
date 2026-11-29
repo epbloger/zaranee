@@ -65,6 +65,10 @@ private fun status(t:Task,today:LocalDate):String = when {
         val history by remember(dao){dao.history()}.collectAsStateWithLifecycle(initialValue=emptyList())
         val assets by remember(dao){dao.assets()}.collectAsStateWithLifecycle(initialValue=emptyList())
         val personalTemplates by remember(dao){dao.observePersonalTemplates()}.collectAsStateWithLifecycle(initialValue=emptyList())
+        val usedCategories by remember(dao){dao.usedCategories()}.collectAsStateWithLifecycle(initialValue=emptyList())
+        val managedCategories=remember(usedCategories,personalTemplates){
+            (usedCategories+personalTemplates.map{it.validatedSeed().category}).filter{it.isNotBlank()&&it!="Без категории"}.distinct().sortedWith(compareBy<String>{TaskSearchIndex.normalize(it)}.thenBy{it})
+        }
         var newAssetId by rememberSaveable{mutableStateOf<String?>(null)}
         var templateId by rememberSaveable{mutableStateOf<String?>(null)}
         var addingTemplates by remember{mutableStateOf(false)}
@@ -147,7 +151,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         // Never place the external-text confirmation over an editor or settings/restore dialog.
         LaunchedEffect(incomingAvailable,incomingText){if(incomingAvailable)incomingConfirm=true}
         if(incomingConfirm&&incomingAvailable)AlertDialog(onDismissRequest={incomingConfirm=false;onIncomingConsumed()},title={Text("Добавить полученный текст?")},text={Text(SharedTaskInput.title(requireNotNull(incomingText)))},confirmButton={Button(onClick={incomingDraft=incomingText;incomingConfirm=false;onIncomingConsumed();editId=null;newAssetId=null;templateId=null;editEpoch=Reminders.epoch(context);tab=0;editor=true},modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Открыть дело")}},dismissButton={TextButton(onClick={incomingConfirm=false;onIncomingConsumed()}){Text("Отмена")}})
-        BackHandler(enabled=!backupBusy&&!more&&guide<0&&tab!=0&&!editor&&deleteId==null&&moveId==null&&detailsId==null&&skipId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&undoHistoryId==null&&copyId==null){tab=0}
+        BackHandler(enabled=!backupBusy&&!more&&guide<0&&tab!=0&&!editor&&deleteId==null&&moveId==null&&detailsId==null&&skipId==null&&confirmChecklistId==null&&!planDialog&&!freeTime&&!reminderDialog&&undoHistoryId==null&&copyId==null){tab=if(tab==11)9 else 0}
         BackHandler(enabled=more&&!backupBusy){scope.launch{drawerState.close()}}
         BackHandler(enabled=backupBusy){}
         fun runAction(action:suspend ()->Unit){scope.launch{try{action()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){snack.showSnackbar("Не удалось сохранить изменения. Попробуй ещё раз.")}}}
@@ -226,7 +230,11 @@ private fun status(t:Task,today:LocalDate):String = when {
                 if(tab in contextTips)item{ContextHint(tab)}
                 when(tab){
                     10->{item{AboutPanel()}}
-                    9->{item{SettingsPanel(onBackup={tab=6},onLock={tab=8},onReminders={reminderDialog=true},onTutorial={changeGuide(0)})}}
+                    9->{item{SettingsPanel(onBackup={tab=6},onLock={tab=8},onReminders={reminderDialog=true},onTutorial={changeGuide(0)},onCategories={tab=11})}}
+                    11->{item{Text("Категории",style=MaterialTheme.typography.headlineMedium);Text("Свои категории создавай при добавлении или редактировании дела. Здесь можно изменить название или удалить категорию без удаления дел.")}
+                        if(managedCategories.isEmpty())item{Text("Пока нет используемых категорий.")}
+                        items(managedCategories,key={it}){name->CategoryManagementRow(name,managedCategories,dao){if(categoryFilter==name)categoryFilter=null;onDataChanged()}}
+                    }
                     8->{item{ru.epbloger.zaranee.security.LockSettingsPanel(onLockChanged)}}
                     7->{item{TemplatePanel(templates,onPick={templateId=it.id;editId=null;newAssetId=null;editEpoch=Reminders.epoch(context);editor=true},onBulk={selected->if(!addingTemplates){addingTemplates=true;val epoch=Reminders.epoch(context);runAction{try{Reminders.withDataLock{require(Reminders.epoch(context)==epoch);dao.insertMany(selected.map{it.toTask(today)})};tab=0;snack.showSnackbar("Дела добавлены")}finally{addingTemplates=false}}}},personalContent={
                         PersonalTemplatePanel(personalTemplates,enabled=!backupBusy,onUse={row->templateId="my:"+row.id;editId=null;newAssetId=null;editEpoch=Reminders.epoch(context);editor=true},onDelete={row,epoch->runAction{val removed=Reminders.withDataLock{Reminders.epoch(context)==epoch&&dao.deletePersonalTemplate(row.id)};snack.showSnackbar(if(removed)"Шаблон удалён. Дела не изменены." else "Шаблон уже изменился.")}})
@@ -292,7 +300,10 @@ private fun status(t:Task,today:LocalDate):String = when {
                         HistoryCard(c,c.assetId?.let{assetsById[it]},onUndo=if(tasksById[c.taskId]?.canUndoWithFollowUp(c,c.createdFollowUpId?.let{tasksById[it]})==true){{undoHistoryEpoch=Reminders.epoch(context);undoHistoryId=c.id}}else null)
                     }}
                     3->{item{StatisticsPanel(history,assets,today,tasks)}}
-                    5->{item{Text("Корзина",style=MaterialTheme.typography.headlineMedium);Text("Удалённые дела можно вернуть. История сохраняется.")};items(trash,key={it.id}){t->Card{Row(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalAlignment=Alignment.CenterVertically){Text(t.title,Modifier.weight(1f));TextButton(onClick={val epoch=Reminders.epoch(context);runAction{val ok=Reminders.withDataLock{Reminders.epoch(context)==epoch&&dao.setDeleted(t.id,t.revision,false)};if(!ok)snack.showSnackbar("Дело уже изменилось.")}}){Text("Вернуть")}}}}}
+                    5->{item{Text("Корзина",style=MaterialTheme.typography.headlineMedium);Text("Верни дело или удали его и его историю окончательно. Остальные данные не изменятся.")}
+                        if(trash.isEmpty())item{Text("Корзина пуста.")}
+                        items(trash,key={it.id}){t->TrashTaskRow(t,dao,onChanged=onDataChanged)}
+                    }
                 }
             }
         }
@@ -324,7 +335,7 @@ private fun status(t:Task,today:LocalDate):String = when {
         })
         val editing=tasks.firstOrNull{it.id==editId}
         val template=remember(templateId,personalTemplates,today){if(templateId?.startsWith("my:")==true)personalTemplates.firstOrNull{it.id==templateId?.removePrefix("my:")}?.toDraft(today) else templates.firstOrNull{it.id==templateId}?.toTask(today)}
-        if(editor && (editId==null || editing!=null) && (templateId==null || template!=null))key(editId,templateId){TaskEditor(initial=editing?:template,creating=editing==null,assets=assets,categories=searchIndex.categories,defaultAssetId=newAssetId,saving=savingTask,prefill=incomingDraft,saveError=taskSaveError,onClose={editor=false;incomingDraft=null;taskSaveError=null},onSave={t->if(!savingTask){savingTask=true;taskSaveError=null;scope.launch{try{val saved=Reminders.withDataLock{
+        if(editor && (editId==null || editing!=null) && (templateId==null || template!=null))key(editId,templateId){TaskEditor(initial=editing?:template,creating=editing==null,assets=assets,categories=managedCategories,defaultAssetId=newAssetId,saving=savingTask,prefill=incomingDraft,saveError=taskSaveError,onClose={editor=false;incomingDraft=null;taskSaveError=null},onSave={t->if(!savingTask){savingTask=true;taskSaveError=null;scope.launch{try{val saved=Reminders.withDataLock{
                     if(Reminders.epoch(context)!=editEpoch)false
                     else if(editing==null){dao.insert(t);true}else dao.edit(t,t.revision)
                 };if(!saved){taskSaveError="Данные изменились. Закрой редактор и открой дело заново.";return@launch};editor=false;incomingDraft=null;scope.launch{onDataChanged();snack.showSnackbar("Дело сохранено")}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){taskSaveError="Не удалось сохранить дело. Проверь настройки и попробуй ещё раз."}finally{savingTask=false}}}})}

@@ -450,4 +450,21 @@ class UserFlowTest{
         assertEquals(1,runBlocking{db.tasks().snapshot().completions.size})
     }
 
+    @Test fun customCategoryCanBeRemovedWithoutDeletingItsTask(){
+        compose.onNodeWithText("Пропустить").performClick()
+        val day=java.time.LocalDate.now().toString()
+        val t=ru.epbloger.zaranee.data.Task(title="Моё дело",mode="RELATIVE",anchor=day,interval=7,unit="DAY",due=day,category="Моя категория")
+        runBlocking{db.tasks().insert(t)}
+        compose.onNodeWithTag("main-menu").performClick()
+        compose.onNodeWithTag("side-menu").performScrollToNode(hasTestTag("drawer-9"))
+        compose.onNodeWithTag("drawer-9").performClick()
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("manage-categories"))
+        compose.onNodeWithTag("manage-categories").performClick()
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("category-delete-Моя категория"))
+        compose.onNodeWithTag("category-delete-Моя категория").performClick()
+        compose.onNodeWithTag("category-confirm").assertIsEnabled().performClick()
+        compose.waitUntil(10000){runBlocking{db.tasks().get(t.id)?.category=="Без категории"}}
+        assertEquals(t.copy(category="Без категории",revision=1),runBlocking{db.tasks().get(t.id)})
+    }
+
 }

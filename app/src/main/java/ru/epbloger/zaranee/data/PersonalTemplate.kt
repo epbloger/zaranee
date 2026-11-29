@@ -23,6 +23,11 @@ data class PersonalTemplate(@PrimaryKey val id:String,val title:String,val taskJ
         BackupCodec.validate(BackupSnapshot(tasks=listOf(task)))
         return task
     }
+    internal fun withCategory(source:String,target:String):PersonalTemplate?{
+        val seed=validatedSeed()
+        if(seed.category!=source)return null
+        return copy(taskJson=Json.encodeToString(Task.serializer(),seed.copy(category=target))).also{it.validatedSeed()}
+    }
     internal fun toDraft(today:LocalDate):Task{
         val seed=validatedSeed()
         val old=seed.rule()
