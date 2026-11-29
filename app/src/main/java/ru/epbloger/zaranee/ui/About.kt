@@ -43,6 +43,7 @@ import ru.epbloger.zaranee.R
         AboutLink("Документы на сайте",Icons.Default.Language){open("https://epbloger.github.io/zaranee/privacy.html")}
         HorizontalDivider()
         Text("Поддержка",style=MaterialTheme.typography.titleLarge)
+        AboutLink("Сайт приложения",Icons.Default.Language,Modifier.testTag("official-website")){open("https://epbloger.github.io/zaranee/")}
         AboutLink("Написать разработчику",Icons.Default.Email){open("mailto:helpmoorkis@yandex.ru")}
         AboutLink("Репозиторий проекта",Icons.Default.Code){open("https://github.com/epbloger/zaranee")}
         AboutLink("Сообщить о проблеме",Icons.Default.BugReport){open("https://github.com/epbloger/zaranee/issues")}

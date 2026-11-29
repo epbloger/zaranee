@@ -198,8 +198,12 @@ class UserFlowTest{
         compose.onNodeWithText("Пропустить").performClick()
         clickAdd("main-add-task")
         compose.onNodeWithTag("task-title").performTextInput("Проверить пылесос")
-        compose.onNodeWithTag("task-next").assertIsEnabled().performClick()
-        compose.onNodeWithTag("task-save").performClick()
+        compose.onNodeWithTag("task-next").assertIsEnabled()
+        // Advance through the editor IME action, avoiding a moving button while the IME settles.
+        // The staged editor and other user flows still verify the actual Next button by touch.
+        compose.onNodeWithTag("task-title").performImeAction()
+        compose.waitUntil(5000){compose.onAllNodesWithTag("task-step-1").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("task-save").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
         val original=runBlocking{db.tasks().snapshot().tasks.single()}
         compose.onNodeWithTag("main-list").performScrollToNode(hasContentDescription("Другие действия"))
@@ -345,8 +349,11 @@ class UserFlowTest{
             compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("legal-"+id))
             compose.onNodeWithTag("legal-"+id).performClick()
             compose.onNodeWithTag("legal-document").assertIsDisplayed()
+            compose.onNodeWithText("Редакция от 29 ноября 2026 г.").assertIsDisplayed()
             compose.onNodeWithText("Закрыть").performClick()
         }
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("official-website"))
+        compose.onNodeWithTag("official-website").assertHasClickAction().assertIsDisplayed()
         assertTrue(runBlocking{db.tasks().snapshot().tasks.isEmpty()})
     }
 

@@ -9,6 +9,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import java.time.YearMonth
@@ -604,7 +607,6 @@ private fun status(t:Task,today:LocalDate):String = when {
     var discard by rememberSaveable{mutableStateOf(false)}
     val dismiss={if(!saving){if(draft!=initialDraft)discard=true else onClose()}}
     var page by rememberSaveable{mutableIntStateOf(0)}
-    val focus=LocalFocusManager.current
     val basicValid=title.isNotBlank()&&title.length<=200&&category.length<=100
     val validationMessage=when{
         title.isBlank()->"Укажи название дела."
@@ -619,9 +621,12 @@ private fun status(t:Task,today:LocalDate):String = when {
         !extrasValid->"Проверь дополнительные поля: перенос, заметки, чек-лист или следующее дело."
         else->null
     }
-    fun goTo(step:Int){focus.clearFocus();page=step}
     val saveTask:()->Unit={if(valid){val r=requireNotNull(ruleCandidate);val same=initial?.rule()==r&&initial?.intradayTimes==encodedSlots&&initial?.goalTarget==encodedGoal&&initial?.goalLabel==goalLabel.trim().takeIf{goal};val due=if(same)initial?.due else if(goal)GoalPeriod.of(r.anchor,inputToday,r.unit).end.toString()else if(intraday)(IntradaySchedule.nextDay(r.anchor,inputToday,r.weekdays)?:DataBounds.latest).toString()else effectiveSuggestedDue?:Schedule.first(r)?.toString();val base=initial?.copy(id=draftId,revision=draftRevision)?:Task(id=draftId,title=title,mode=mode,anchor=date,interval=r.interval,unit=unit,due=due);onSave(base.copy(title=title.trim(),mode=mode,anchor=date,interval=r.interval,unit=unit,due=due,category=category.trim().ifBlank{"Без категории"},minutes=m!!,weekdays=days,closed=if(same)base.closed else false,assetId=assetId,counterStep=counter,counterBase=if(counter!=null)baseline else null,reminderMinute=if(goal)null else if(intraday){if(reminderOn)slots!!.first()else null}else if(reminderOn&&mode!=Mode.UNSCHEDULED.name)reminderMinute else null,reminderLeadDays=if(!goal&&!intraday&&reminderOn&&mode!=Mode.UNSCHEDULED.name)lead!! else 0,reminderExtraDays=if(!goal&&!intraday&&reminderOn&&mode!=Mode.UNSCHEDULED.name)extraEncoded else null,priority=priority,strictDeadline=strict,flexDays=if(strict)0 else flex!!,originalDue=if(same)base.originalDue else null,notes=notes.trim(),checklist=steps.joinToString("\n"),checkedMask=if(same&&base.steps()==steps)base.checkedMask else 0,followUpTitle=followTitle.trim().ifBlank{null},followUpDays=if(followTitle.isBlank())null else followDays.toInt(),intradayTimes=encodedSlots,goalTarget=encodedGoal,goalLabel=goalLabel.trim().takeIf{goal}))}}
-    Dialog(onDismissRequest={if(!saving){if(page>0)goTo(page-1)else dismiss()}},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false)){
+    Dialog(onDismissRequest={if(!saving){if(page>0)page-- else dismiss()}},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false)){
+        // A Dialog owns a separate focus tree; use its controller, not the activity controller.
+        val dialogFocus=LocalFocusManager.current
+        val keyboard=LocalSoftwareKeyboardController.current
+        fun goTo(step:Int){dialogFocus.clearFocus(force=true);keyboard?.hide();page=step}
         Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=UiSpacing.screen,vertical=UiSpacing.small),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -633,7 +638,7 @@ private fun status(t:Task,today:LocalDate):String = when {
                 Text(listOf("Что нужно сделать?","Когда выполнять?","Напоминания и детали")[page],style=MaterialTheme.typography.titleLarge,modifier=Modifier.testTag("task-step-"+page))
                 key(page){LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("task-editor-list"),verticalArrangement=Arrangement.spacedBy(UiSpacing.normal),contentPadding=PaddingValues(bottom=UiSpacing.normal)){
         if(page==0){
-        item{OutlinedTextField(title,{title=it.take(201)},label={Text("Название")},modifier=Modifier.fillMaxWidth().testTag("task-title"),singleLine=true,isError=title.isBlank()||title.length>200,supportingText={Text(if(title.isBlank())"Обязательное поле" else if(title.length>200)"Не более 200 символов." else "Обязательное поле") })
+        item{OutlinedTextField(title,{title=it.take(201)},label={Text("Название")},modifier=Modifier.fillMaxWidth().testTag("task-title"),singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Next),keyboardActions=KeyboardActions(onNext={if(basicValid&&!saving)goTo(1)}),isError=title.isBlank()||title.length>200,supportingText={Text(if(title.isBlank())"Обязательное поле" else if(title.length>200)"Не более 200 символов." else "Обязательное поле") })
             if(prefill!=null&&SharedTaskInput.notes(prefill).isNotBlank())Text(if(prefill.length>2000)"Название сокращено, первые 2000 символов сохранены в заметках." else "Полный полученный текст — в заметках.",style=MaterialTheme.typography.bodySmall)
             suggestion?.let{proposal->
                 TextButton(onClick={title=proposal.title;intraday=false;goal=false;mode=proposal.rule.mode.name;count=proposal.rule.interval.toString();unit=proposal.rule.unit.name;date=proposal.rule.anchor.toString();suggestedDue=proposal.firstDue?.toString();days="";customSchedule=false},modifier=Modifier.fillMaxWidth().testTag("task-apply-suggestion")){Text("Применить: "+proposal.caption)}
