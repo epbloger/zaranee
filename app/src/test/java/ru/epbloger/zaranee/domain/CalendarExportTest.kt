@@ -35,4 +35,16 @@ class CalendarExportTest {
         val rows=(0 until 10000).map{a.copy(id="id-"+it)}
         assertEquals(10000,write(rows).split("\r\n").count{it=="BEGIN:VEVENT"})
     }
+    @Test fun sameTaskExportsIndependentTimesWithoutDuplicateEventIds(){
+        val d=LocalDate.of(2026,11,29)
+        val a=CalendarExportRow("task","Проверка",d,480)
+        val b=a.copy(minute=840)
+        val raw=write(listOf(a,b)).replace("\r\n ","")
+        assertTrue(raw.contains("DTSTART:20261129T080000"))
+        assertTrue(raw.contains("DTSTART:20261129T140000"))
+        assertEquals(2,raw.lines().filter{it.startsWith("UID:")}.distinct().size)
+        assertTrue(runCatching{write(listOf(a,a))}.isFailure)
+        assertTrue(runCatching{write(listOf(a.copy(minute=1440)))}.isFailure)
+    }
+
 }

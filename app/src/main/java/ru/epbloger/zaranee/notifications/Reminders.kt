@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit
 import java.time.Instant
 import java.time.ZoneId
 import ru.epbloger.zaranee.domain.ReminderPolicy
+import ru.epbloger.zaranee.domain.IntradaySchedule
 import ru.epbloger.zaranee.domain.CounterAlertPolicy
 import ru.epbloger.zaranee.domain.AlarmTiming
 import ru.epbloger.zaranee.domain.VacationPolicy
@@ -36,6 +37,7 @@ object Reminders {
     private const val PERSONAL="personal"
     private const val PERSONAL_ID=903
     private const val COUNTER_ID=904
+    private const val INTRADAY_ID=905
     internal const val PERSONAL_ALARM="ru.epbloger.zaranee.PERSONAL_ALARM"
     private val deliveryLock=Mutex()
     private val dailyLock=Mutex()
@@ -76,9 +78,9 @@ object Reminders {
     }
     fun hideDetails(c:Context)=LockStore.enabled(c)||prefs(c).getBoolean("private",false)
     fun epoch(c:Context)=prefs(c).getLong("epoch",0)
-    fun protectionChanged(c:Context){val nm=c.getSystemService(NotificationManager::class.java);nm.cancel(ID);nm.activeNotifications.filter{it.id==PERSONAL_ID||it.id==COUNTER_ID}.forEach{nm.cancel(it.tag,it.id)};WidgetController.redact(c);refresh(c)}
+    fun protectionChanged(c:Context){val nm=c.getSystemService(NotificationManager::class.java);nm.cancel(ID);nm.activeNotifications.filter{it.id==PERSONAL_ID||it.id==COUNTER_ID||it.id==INTRADAY_ID}.forEach{nm.cancel(it.tag,it.id)};WidgetController.redact(c);refresh(c)}
     suspend fun <T> replaceData(c:Context,block:suspend ()->T):T=deliveryLock.withLock{dailyLock.withLock{
-        val p=prefs(c);val edit=p.edit().putLong("epoch",epoch(c)+1).remove("last");p.all.keys.filter{it.startsWith("sent:")||it.startsWith("snooze:")||it.startsWith("counter_sent:")}.forEach{edit.remove(it)};require(edit.commit());protectionChanged(c);block()
+        val p=prefs(c);val edit=p.edit().putLong("epoch",epoch(c)+1).remove("last");p.all.keys.filter{it.startsWith("sent:")||it.startsWith("snooze:")||it.startsWith("counter_sent:")||it.startsWith("intraday_sent:")}.forEach{edit.remove(it)};require(edit.commit());protectionChanged(c);block()
     }}
     suspend fun <T> withDataLock(block:suspend ()->T):T=deliveryLock.withLock{block()}
     suspend fun changeProtection(c:Context,block:suspend ()->Boolean):Boolean=deliveryLock.withLock{dailyLock.withLock{val result=block();if(result){val p=prefs(c);p.edit().putLong("epoch",epoch(c)+1).remove("last").commit();protectionChanged(c)};result}}
@@ -147,7 +149,9 @@ object Reminders {
         val manager=c.getSystemService(NotificationManager::class.java)
         val p=prefs(c)
         val dao=DatabaseHolder.get(c.applicationContext as Application).tasks()
-        val allTasks=dao.individualReminderTasks()
+        dao.rolloverIntraday(LocalDate.now())
+        val allTasks=dao.individualReminderTasks().filter{it.intradayTimes==null}
+        val dailyTasks=dao.activeIntradayTasks().filter{it.reminderMinute!=null}
         val now=Instant.now()
         val zone=ZoneId.systemDefault()
         val vacation=vacationUntil(c)
@@ -160,6 +164,13 @@ object Reminders {
         for(key in p.all.keys.filter{it.startsWith("sent:")||it.startsWith("snooze:")}){
             if(key.substringAfter(':') !in allKeys)p.edit().remove(key).apply()
         }
+        val dailyKeys=dailyTasks.map{it.id}.toSet()
+        val today=now.atZone(zone).toLocalDate()
+        val permittedDaily=dailyTasks.filter{VacationPolicy.allows(vacation,today,it.strictDeadline,it.priority)}
+        val dailyVisible=manager.activeNotifications.filter{it.id==INTRADAY_ID}.associateBy{it.tag}
+        val allowedDailyIds=permittedDaily.map{it.id}.toSet()
+        for(tag in dailyVisible.keys)if(tag !in allowedDailyIds||!permitted)manager.cancel(tag,INTRADAY_ID)
+        for(key in p.all.keys.filter{it.startsWith("intraday_sent:")})if(key.substringAfter(':') !in dailyKeys)p.edit().remove(key).apply()
         if(!permitted){schedulePersonal(c,null);return@withLock}
         var next:Instant?=vacation?.takeIf{VacationPolicy.active(it,now.atZone(zone).toLocalDate())&&tasks.size<allTasks.size}?.plusDays(1)?.atStartOfDay(zone)?.toInstant()
         for(t in tasks){
@@ -191,6 +202,44 @@ object Reminders {
                 notification.addAction(0,"Через час",personalAction(c,t.id,t.revision,"snooze",deliveryKey))
             }
             try{manager.notify(t.id,PERSONAL_ID,notification.build());p.edit().putString("sent:"+t.id,deliveryKey).apply()}catch(_:SecurityException){}
+        }
+        // Each local time has its own identity. Late wake-ups deliver the newest pending
+        // elapsed slot rather than flooding the notification shade with old reminders.
+        val dayMarks=dao.intradayMarks(today.toString()).groupBy{it.taskId}
+        if(vacation!=null&&VacationPolicy.active(vacation,today)&&permittedDaily.size<dailyTasks.size){
+            next=AlarmTiming.earlierFuture(next,vacation.plusDays(1).atStartOfDay(zone).toInstant(),now)
+        }
+        for(t in permittedDaily){
+            val start=LocalDate.parse(t.anchor)
+            val marks=dayMarks[t.id].orEmpty().mapNotNull{c->c.scheduledMinute?.let{IntradaySchedule.Mark(IntradaySchedule.Slot(today,it),c.skipped)}}
+            val slots=t.dailySlots()
+            IntradaySchedule.nextFuture(slots,start,now,zone,marks)?.let{next=AlarmTiming.earlierFuture(next,it.target(zone),now)}
+            val due=IntradaySchedule.events(slots,start,today,now,zone,marks).filter{it.status==IntradaySchedule.Status.DUE}.maxWithOrNull(compareBy<IntradaySchedule.Event>{it.slot.target(zone)}.thenBy{it.slot.minute})
+            val keyName="intraday_sent:"+t.id
+            val sent=p.getString(keyName,null)
+            if(due==null){manager.cancel(t.id,INTRADAY_ID);continue}
+            val minute=due.slot.minute
+            val token=today.toString()+":"+minute
+            val sentDay=sent?.substringBefore(':')
+            val sentMinute=sent?.substringAfter(':')?.toIntOrNull()
+            val sentSlot=if(sentDay==today.toString()&&sentMinute!=null&&sentMinute in slots)IntradaySchedule.Slot(today,sentMinute)else null
+            val previouslySent=sent==token
+            if(sentSlot!=null&&sentSlot.minute!=minute&&(sentSlot.target(zone)>due.slot.target(zone)||sentSlot.target(zone)==due.slot.target(zone)&&sentSlot.minute>minute)){
+                manager.cancel(t.id,INTRADAY_ID)
+                continue
+            }
+            if(previouslySent&&(dailyVisible[t.id]==null||dailyVisible[t.id]?.notification?.extras?.getLong("zaranee_revision",-1L)==t.revision))continue
+            if(dao.get(t.id)?.revision!=t.revision)continue
+            val private=hideDetails(c)
+            val open=PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val time=String.format(java.util.Locale.ROOT,"%02d:%02d",minute/60,minute%60)
+            val extras=android.os.Bundle().apply{putLong("zaranee_revision",t.revision)}
+            val notification=NotificationCompat.Builder(c,PERSONAL).setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentTitle(if(private)"Пора заняться делом" else t.title)
+                .setContentText(if(private)"Открой приложение" else "Время выполнения: "+time)
+                .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(previouslySent).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).addExtras(extras)
+            if(!private)notification.addAction(0,"Выполнено",personalAction(c,t.id,t.revision,"intraday-complete",token))
+            try{manager.notify(t.id,INTRADAY_ID,notification.build());p.edit().putString(keyName,token).apply()}catch(_:SecurityException){}
         }
         schedulePersonal(c,next)
     }
@@ -227,8 +276,19 @@ object Reminders {
         val task=dao.get(id)?:return@guardedAction
         if(task.revision!=revision||task.deleted||task.closed||task.paused||task.reminderMinute==null||hideDetails(c))return@guardedAction
         if(!VacationPolicy.allows(vacationUntil(c),LocalDate.now(),task.strictDeadline,task.priority))return@guardedAction
-        val due=task.due?.let(LocalDate::parse)?:return@guardedAction
         val p=prefs(c)
+        if(task.intradayTimes!=null){
+            if(action!="intraday-complete"||expectedDelivery==null||expectedDelivery!=p.getString("intraday_sent:"+id,null))return@guardedAction
+            val day=LocalDate.now()
+            if(expectedDelivery.substringBefore(':')!=day.toString())return@guardedAction
+            val minute=expectedDelivery.substringAfter(':').toIntOrNull()?:return@guardedAction
+            if(minute !in task.dailySlots()||IntradaySchedule.Slot(day,minute).target(ZoneId.systemDefault())>Instant.now())return@guardedAction
+            if(dao.markIntraday(id,revision,day,minute)==null)return@guardedAction
+            c.getSystemService(NotificationManager::class.java).cancel(id,INTRADAY_ID)
+            refresh(c)
+            return@guardedAction
+        }
+        val due=task.due?.let(LocalDate::parse)?:return@guardedAction
         val now=Instant.now()
         val timeline=ReminderStages.timeline(task.occurrence,due,requireNotNull(task.reminderMinute),task.reminderLeadDays,task.reminderExtraDays,now,ZoneId.systemDefault(),p.getString("sent:"+id,null))
         val stage=timeline.current?:return@guardedAction

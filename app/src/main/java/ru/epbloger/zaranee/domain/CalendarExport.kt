@@ -8,7 +8,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-data class CalendarExportRow(val id:String,val title:String,val due:LocalDate)
+data class CalendarExportRow(val id:String,val title:String,val due:LocalDate,val minute:Int?=null)
 
 /** A snapshot of assigned deadlines, never speculative future completions. */
 object CalendarExport {
@@ -50,11 +50,14 @@ object CalendarExport {
         line(out,"CALSCALE:GREGORIAN")
         for(row in rows){
             require(row.id.isNotBlank()&&row.id.length<=128&&row.title.isNotBlank()&&row.title.length<=200)
-            require(row.due.year in 1900..9999&&seen.add(row.id))
+            require(row.due.year in 1900..9999&&(row.minute==null||row.minute in 0..1439))
+            val key=if(row.minute==null)row.id else "intraday:"+row.id.length+":"+row.id+":"+row.minute
+            require(seen.add(key))
             line(out,"BEGIN:VEVENT")
-            line(out,"UID:"+uid(row.id))
+            line(out,"UID:"+uid(key))
             line(out,"DTSTAMP:"+stamp)
-            line(out,"DTSTART;VALUE=DATE:"+row.due.format(DateTimeFormatter.BASIC_ISO_DATE))
+            if(row.minute==null)line(out,"DTSTART;VALUE=DATE:"+row.due.format(DateTimeFormatter.BASIC_ISO_DATE))
+            else line(out,"DTSTART:"+row.due.format(DateTimeFormatter.BASIC_ISO_DATE)+String.format(Locale.ROOT,"T%02d%02d00",row.minute/60,row.minute%60))
             line(out,"SUMMARY:"+text(row.title))
             line(out,"END:VEVENT")
         }

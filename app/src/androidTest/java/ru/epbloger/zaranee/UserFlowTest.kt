@@ -378,4 +378,27 @@ class UserFlowTest{
         assertEquals(1L,runBlocking{db.tasks().get(task.id)?.revision})
     }
 
+    @Test fun intradayEditorCreatesOneTaskAndIndependentChecks(){
+        compose.onNodeWithText("Пропустить").performClick()
+        clickAdd("main-add-task")
+        compose.onNodeWithTag("task-title").performTextInput("Три проверки")
+        compose.onNodeWithTag("task-next").performClick()
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("task-preset-intraday"))
+        compose.onNodeWithTag("task-preset-intraday").performClick()
+        compose.onNodeWithTag("task-editor-list").performScrollToNode(hasTestTag("intraday-times"))
+        compose.onNodeWithTag("intraday-times").performTextReplacement("08:00, 14:00, 20:00")
+        compose.onNodeWithTag("task-save").assertIsEnabled().performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().tasks.size==1}}
+        val task=runBlocking{db.tasks().snapshot().tasks.single()}
+        assertEquals("480,840,1200",task.intradayTimes)
+        compose.onNodeWithTag("main-list").performScrollToNode(hasTestTag("intraday-check-480"))
+        compose.onNodeWithTag("intraday-check-480").assertIsOff().performClick()
+        compose.waitUntil(5000){runBlocking{db.tasks().snapshot().completions.size==1}}
+        compose.onNodeWithTag("intraday-check-480").assertIsOn()
+        compose.onNodeWithTag("intraday-check-840").assertIsOff()
+        compose.onNodeWithTag("intraday-check-1200").assertIsOff()
+        assertEquals(task.id,runBlocking{db.tasks().snapshot().completions.single().taskId})
+        assertEquals(480,runBlocking{db.tasks().snapshot().completions.single().scheduledMinute})
+    }
+
 }

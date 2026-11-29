@@ -51,6 +51,17 @@ internal object TaskWidgetController {
         val today=LocalDate.now()
         for(id in widgets){
             val t=prefs(c).getString(id.toString(),null)?.let{dao.get(it)}
+            if(t!=null&&!t.deleted&&!t.paused&&t.intradayTimes!=null){
+                val day=maxOf(today,LocalDate.parse(t.anchor))
+                val slots=t.dailySlots()
+                val marks=dao.intradayMarksForTask(t.id,day.toString())
+                val done=marks.count{!it.skipped&&it.scheduledMinute in slots}
+                val pending=slots.filter{minute->marks.none{it.scheduledMinute==minute}}
+                val next=pending.firstOrNull()?.let{String.format(java.util.Locale.ROOT,"%02d:%02d",it/60,it%60)}
+                val detail=if(day>today)"Начало: "+day else if(next==null)"Сегодня: $done из "+slots.size+" · все события отмечены" else "$done из "+slots.size+" · далее "+next
+                manager.updateAppWidget(id,view(c,id,if(LockStore.enabled(c))TaskWidgetText.render(true,null,today) else TaskWidgetText.Display(t.title,detail,true)))
+                continue
+            }
             val item=t?.takeUnless{it.deleted}?.let{task->
                 val asset=task.assetId?.let{dao.getAsset(it)}
                 TaskWidgetText.Item(task.title,task.due?.let(LocalDate::parse),task.deleted,task.closed,task.paused,TaskProgress.counterRemaining(task.counterBase,task.counterStep,asset?.reading),asset?.counterUnit.orEmpty())

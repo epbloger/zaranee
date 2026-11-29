@@ -31,8 +31,10 @@ import java.time.LocalDate
                 try{
                     val rows=Reminders.withDataLock{
                         require(Reminders.epoch(context)==epoch)
+                        val today=LocalDate.now()
+                        val marks=dao.intradayMarks(today.toString()).groupBy{it.taskId}
                         dao.observe().first().asSequence().filter{!it.deleted&&!it.closed&&!it.paused&&it.due!=null}
-                            .map{CalendarExportRow(it.id,it.title,LocalDate.parse(requireNotNull(it.due)))}.sortedWith(compareBy<CalendarExportRow>{it.due}.thenBy{it.id}).toList()
+                            .flatMap{t->if(t.intradayTimes==null)sequenceOf(CalendarExportRow(t.id,t.title,LocalDate.parse(requireNotNull(t.due)))) else {val day=maxOf(today,LocalDate.parse(t.anchor));val pending=t.dailySlots().filter{minute->day!=today||marks[t.id].orEmpty().none{it.scheduledMinute==minute}};if(pending.isEmpty()&&day<ru.epbloger.zaranee.domain.DataBounds.latest)t.dailySlots().asSequence().map{minute->CalendarExportRow(t.id,t.title,day.plusDays(1),minute)}else pending.asSequence().map{minute->CalendarExportRow(t.id,t.title,day,minute)}}}.sortedWith(compareBy<CalendarExportRow>{it.due}.thenBy{it.id}).toList()
                     }
                     val count=withContext(Dispatchers.IO){
                         require(rows.isNotEmpty())
@@ -55,6 +57,6 @@ import java.time.LocalDate
         }
     }
     OutlinedButton(enabled=hasDates&&!busy,onClick={confirm=true},modifier=Modifier.fillMaxWidth().testTag("calendar-export")){Text(if(busy)"Сохраняем…" else "Экспорт в календарь")}
-    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Экспорт в календарь")},text={Text("Сохраним ближайшие назначенные сроки активных дел как события на весь день. В файл попадут только названия и даты. Будущие повторы, заметки и расходы не экспортируются. Это снимок расписания, а не синхронизация.")},confirmButton={Button(onClick={confirm=false;request("zaranee-calendar-"+LocalDate.now()+".ics")}){Text("Сохранить файл")}},dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
+    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Экспорт в календарь")},text={Text("Сохраним ближайшие назначенные сроки активных дел как события на весь день, а внутридневные дела — со временем. В файл попадут только названия, даты и время. Будущие повторы, заметки и расходы не экспортируются. Это снимок расписания, а не синхронизация.")},confirmButton={Button(onClick={confirm=false;request("zaranee-calendar-"+LocalDate.now()+".ics")}){Text("Сохранить файл")}},dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
     message?.let{AlertDialog(onDismissRequest={message=null},title={Text("Экспорт календаря")},text={Text(it)},confirmButton={TextButton(onClick={message=null}){Text("Понятно")}})}
 }

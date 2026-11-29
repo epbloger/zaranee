@@ -55,7 +55,7 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
 @Composable internal fun HistoryCard(c:Completion,asset:Asset?,onUndo:(()->Unit)?=null){
     Card{Column(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
         Text(c.title,style=MaterialTheme.typography.titleMedium)
-        Text((if(c.skipped)"Пропущено " else "Выполнено ")+dateLabel(c.completed))
+        Text((if(c.skipped)"Пропущено " else "Выполнено ")+dateLabel(c.completed)+(c.scheduledMinute?.let{" · "+intradayTime(it)}?:""))
         Text(c.category,style=MaterialTheme.typography.bodySmall)
         asset?.let{Text(it.title,style=MaterialTheme.typography.bodySmall)}
         if(!c.skipped){
@@ -78,9 +78,9 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     val from=when(period){"Неделя"->today.minusDays((today.dayOfWeek.value-1).toLong());"Месяц"->today.withDayOfMonth(1);"Год"->today.withDayOfYear(1);else->null}
     val filtered=history.filter{(from==null||it.completed>=from.toString())&&it.completed<=today.toString()&&(category==null||it.category==category)&&(assetId==null||it.assetId==assetId)}
     val done=filtered.filterNot{it.skipped}
-    val scheduled=done.filter{it.scheduled!=null}
+    val scheduled=done.filter{it.scheduled!=null&&it.scheduledMinute==null}
     val timing=remember(scheduled){DeadlineStats.calculate(scheduled.map{DeadlineStats.Sample(LocalDate.parse(requireNotNull(it.scheduled)),LocalDate.parse(it.completed))})}
-    val overdue=tasks.count{!it.closed&&!it.paused&&!it.deleted&&it.due!=null&&it.due<today.toString()&&(category==null||it.category==category)&&(assetId==null||it.assetId==assetId)}
+    val overdue=tasks.count{it.intradayTimes==null&&!it.closed&&!it.paused&&!it.deleted&&it.due!=null&&it.due<today.toString()&&(category==null||it.category==category)&&(assetId==null||it.assetId==assetId)}
     var showTiming by rememberSaveable{mutableStateOf(false)}
     val costs=done.filter{it.costMinor!=null}
     val total=costs.sumOf{it.costMinor!!}
@@ -98,7 +98,7 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
             Text("Вовремя: "+timing.onTime+" · с опозданием: "+timing.late)
             Text("Просрочено сейчас: "+overdue)
             if(timing.late>0)Text("Среднее опоздание: "+String.format(Locale.forLanguageTag("ru"),"%.1f",timing.averageLateDays)+" дн.")
-            Text("По назначенным датам выполненных дел. Дела без срока и пропуски не учитываются. Текущая просрочка не зависит от периода.",style=MaterialTheme.typography.bodySmall)
+            Text("По назначенным датам выполненных дел. Внутридневные события учитываются в общем числе выполнений, но не в статистике опозданий по дням. Дела без срока и пропуски не учитываются. Текущая просрочка не зависит от периода.",style=MaterialTheme.typography.bodySmall)
         }}
         Card{Column(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){Text("Время",style=MaterialTheme.typography.titleMedium);Text("Фактическое: ${actual/60} ч ${actual%60} мин");Text("По оценке: ${estimated/60} ч ${estimated%60} мин");Text("Расходы указаны в ${costs.size} из ${done.size} выполнений.",style=MaterialTheme.typography.bodySmall)}}
         if(done.isEmpty())Text("За выбранный период пока нет выполненных дел. Попробуй изменить фильтры.")

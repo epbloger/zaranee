@@ -26,13 +26,14 @@ import java.util.Locale
 }
 
 @Composable internal fun TaskDeadline(task:Task,today:LocalDate,asset:Asset?){
-    val due=task.due?.let(LocalDate::parse)
+    val due=(if(task.intradayTimes!=null)maxOf(task.anchor,today.toString())else task.due)?.let(LocalDate::parse)
     val delta=due?.let{ChronoUnit.DAYS.between(today,it)}
     val reached=TaskProgress.counterRemaining(task.counterBase,task.counterStep,asset?.reading)==0L
     val active=!task.closed&&!task.paused
     val text=when{
         task.closed->"Завершено"
         task.paused->"На паузе"
+        task.intradayTimes!=null->"Каждый день · "+task.dailySlots().size+" раза"
         delta!=null&&delta<0->"Просрочено на "+TaskTiming.days(-delta)
         delta==0L->"Срок сегодня"
         reached->"Пора обслужить"
@@ -49,7 +50,7 @@ import java.util.Locale
     Surface(color=background,contentColor=foreground,shape=MaterialTheme.shapes.small,modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(2.dp)){
             Text(text,style=MaterialTheme.typography.titleMedium,modifier=Modifier.testTag("deadline-"+task.id))
-            if(due!=null&&!task.closed)Text("Срок: "+due.format(DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))),style=MaterialTheme.typography.bodySmall)
+            if(task.intradayTimes==null&&due!=null&&!task.closed)Text("Срок: "+due.format(DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))),style=MaterialTheme.typography.bodySmall)
             if(active&&reached&&delta!=null&&delta<=0L)Text("Достигнут порог счётчика",style=MaterialTheme.typography.bodySmall)
             if(active&&reached&&delta!=null&&delta>0L)Text("До календарного срока: "+TaskTiming.days(delta),style=MaterialTheme.typography.bodySmall)
         }

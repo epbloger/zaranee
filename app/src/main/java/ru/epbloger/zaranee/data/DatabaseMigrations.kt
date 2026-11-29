@@ -19,3 +19,11 @@ val MIGRATION_2_3=object:Migration(2,3){
         db.execSQL("CREATE TABLE IF NOT EXISTS `personal_templates` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `taskJson` TEXT NOT NULL, PRIMARY KEY(`id`))")
     }
 }
+
+/** Nullable columns preserve every older task and completion verbatim. */
+val MIGRATION_3_4=object:Migration(3,4){
+    override fun migrate(db:SupportSQLiteDatabase){
+        db.execSQL("ALTER TABLE tasks ADD COLUMN intradayTimes TEXT")
+        db.execSQL("ALTER TABLE completions ADD COLUMN scheduledMinute INTEGER")
+    }
+}

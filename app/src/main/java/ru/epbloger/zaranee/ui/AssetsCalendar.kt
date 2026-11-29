@@ -32,7 +32,7 @@ import java.util.Locale
 
 internal fun isDue(task:Task,today:LocalDate,assets:List<Asset>):Boolean{
     if(task.deleted||task.closed||task.paused)return false
-    return task.due?.let{it<=today.toString()}==true || counterDue(task,assets.firstOrNull{it.id==task.assetId})
+    return (if(task.intradayTimes!=null)task.anchor<=today.toString() else task.due?.let{it<=today.toString()}==true) || counterDue(task,assets.firstOrNull{it.id==task.assetId})
 }
 internal fun counterDue(task:Task,asset:Asset?):Boolean{
     val reading=asset?.reading?:return false
@@ -55,7 +55,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     val active=remember(tasks){tasks.filterNot{it.closed||it.deleted||it.paused}}
     var dayLimit by rememberSaveable(selected){mutableIntStateOf(30)}
     val assetsById=remember(assets){assets.associateBy{it.id}}
-    val projections=remember(active,month,today){active.flatMap{task->ru.epbloger.zaranee.domain.CalendarProjection.dates(task.rule(),task.due?.let(LocalDate::parse),task.originalDue?.let(LocalDate::parse),today,month.atDay(1),month.atEndOfMonth()).map{occurrence->task to occurrence}}}
+    val projections=remember(active,month,today){active.flatMap{task->if(task.intradayTimes!=null)(1..month.lengthOfMonth()).map{month.atDay(it)}.filter{it>=maxOf(today,LocalDate.parse(task.anchor))&&it<=today.plusDays(366)}.map{task to ru.epbloger.zaranee.domain.CalendarOccurrence(it,it>today)}else ru.epbloger.zaranee.domain.CalendarProjection.dates(task.rule(),task.due?.let(LocalDate::parse),task.originalDue?.let(LocalDate::parse),today,month.atDay(1),month.atEndOfMonth()).map{occurrence->task to occurrence}}}
     val byDate=remember(projections){projections.groupBy{it.second.date.toString()}}
     val counts=remember(byDate){byDate.mapValues{it.value.size}}
     Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
@@ -101,7 +101,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         val dayTasks=byDate[selected].orEmpty()
         if(dayTasks.isNotEmpty())Text("Дел: "+dayTasks.size,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(dayTasks.isEmpty())Text("На этот день нет назначенных дел.")
-        dayTasks.take(dayLimit).forEach{(t,occurrence)->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(UiSpacing.card)){Text(t.title,style=MaterialTheme.typography.titleMedium);if(occurrence.projected)Text("Ориентировочно",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.tertiary);Text("${t.minutes} мин · ${t.category}");t.assetId?.let{assetsById[it]}?.let{Text(it.title)}}}}
+        dayTasks.take(dayLimit).forEach{(t,occurrence)->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(UiSpacing.card)){Text(t.title,style=MaterialTheme.typography.titleMedium);if(t.intradayTimes!=null)Text(t.dailySlots().joinToString(" · ",transform=::intradayTime),style=MaterialTheme.typography.bodySmall);if(occurrence.projected)Text("Ориентировочно",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.tertiary);Text("${t.minutes} мин · ${t.category}");t.assetId?.let{assetsById[it]}?.let{Text(it.title)}}}}
         if(dayTasks.size>dayLimit)OutlinedButton(onClick={dayLimit+=30},modifier=Modifier.fillMaxWidth()){Text("Показать ещё · "+(dayTasks.size-dayLimit))}
         Text("Ближайший срок — назначенный. Последующие повторения на год вперёд — ориентировочные; они могут измениться после выполнения или переноса.",style=MaterialTheme.typography.bodySmall)
         CalendarExportPanel(dao,active.any{it.due!=null})

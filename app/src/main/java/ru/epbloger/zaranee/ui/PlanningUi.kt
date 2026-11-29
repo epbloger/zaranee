@@ -16,7 +16,7 @@ import java.util.Locale
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun PlanningDialog(tasks:List<Task>,today:LocalDate,onClose:()->Unit,onApply:(List<PlannedMove>)->Unit){
     var capacity by rememberSaveable{mutableIntStateOf(60)}
-    val active=tasks.filter{!it.deleted&&!it.closed&&!it.paused&&it.due!=null}
+    val active=tasks.filter{it.intradayTimes==null&&!it.deleted&&!it.closed&&!it.paused&&it.due!=null}
     val inputs=active.map{t->val d=LocalDate.parse(t.due);PlanningItem(t.id,t.revision,d,LocalDate.parse(t.originalDue?:t.due),t.minutes,t.priority,t.flexDays,t.strictDeadline||t.counterStep!=null)}
     val result=remember(inputs,today,capacity){LoadPlanner.plan(today,capacity,inputs)}
     val titles=active.associate{it.id to it.title}
@@ -24,7 +24,7 @@ import java.util.Locale
     AlertDialog(onDismissRequest=onClose,title={Text("Распределить нагрузку")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
         Text("Сколько времени есть на дела в день?")
         FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){listOf(30,60,120).forEach{m->FilterChip(selected=capacity==m,onClick={capacity=m},label={Text("$m мин")})}}
-        Text("Строгие сроки, дела по счётчику и дела без разрешённого переноса остаются на месте.",style=MaterialTheme.typography.bodySmall)
+        Text("Строгие сроки, дела по счётчику и дела без разрешённого переноса остаются на месте. Внутридневные события имеют собственное расписание.",style=MaterialTheme.typography.bodySmall)
         for((date,before) in result.before){
             val after=result.after.getValue(date)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(date.format(fmt));Text(if(before==after)"$after мин" else "$before → $after мин",color=if(after>capacity)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)}

@@ -32,7 +32,7 @@ import java.time.LocalDate
                         val expected=java.security.MessageDigest.getInstance("SHA-256")
                         val output=requireNotNull(context.contentResolver.openOutputStream(uri,"wt"))
                         java.security.DigestOutputStream(output,expected).bufferedWriter(Charsets.UTF_8).use{writer->
-                            HistoryCsv.write(writer,rows.asSequence().map{c->HistoryCsvRow(c.title,c.completed,c.scheduled,if(c.skipped)"Пропущено" else "Выполнено",c.category,c.assetId?.let{names[it]},if(c.skipped)null else c.actualMinutes?:c.minutes,c.actualMinutes==null,c.costMinor,c.counterReading,c.note)})
+                            HistoryCsv.write(writer,rows.asSequence().map{c->HistoryCsvRow(c.title,c.completed,c.scheduled?.let{d->d+(c.scheduledMinute?.let{" "+intradayTime(it)}?:"")},if(c.skipped)"Пропущено" else "Выполнено",c.category,c.assetId?.let{names[it]},if(c.skipped)null else c.actualMinutes?:c.minutes,c.actualMinutes==null,c.costMinor,c.counterReading,c.note)})
                         }
                         val actual=java.security.MessageDigest.getInstance("SHA-256")
                         requireNotNull(context.contentResolver.openInputStream(uri)).use{input->

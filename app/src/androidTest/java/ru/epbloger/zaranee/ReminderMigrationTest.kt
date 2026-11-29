@@ -19,6 +19,7 @@ import java.util.UUID
 class ReminderMigrationTest{
     @Test fun upgradeActualVersionOneSchemaWithoutLosingRecords():Unit=upgrade(1)
     @Test fun upgradeActualVersionTwoSchemaWithoutLosingRecords():Unit=upgrade(2)
+    @Test fun upgradeActualVersionThreeSchemaWithoutLosingRecords():Unit=upgrade(3)
     private fun upgrade(version:Int):Unit=runBlocking{
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val context=instrumentation.targetContext
@@ -48,7 +49,7 @@ class ReminderMigrationTest{
                 db.execSQL("INSERT INTO completions (id,taskId,title,completed,scheduled,nextDue,previousClosed,revision,minutes,category,assetId,skipped,note,checklist,previousCheckedMask) VALUES ('old-completion','existing-task','Фильтр','2024-02-01','2024-02-01','2024-03-02',0,1,10,'Дом','existing-asset',0,'','',0)")
                 db.version=version
             }
-            val db=Room.databaseBuilder(context,ZaraneeDb::class.java,name).addMigrations(MIGRATION_1_2,MIGRATION_2_3).build()
+            val db=Room.databaseBuilder(context,ZaraneeDb::class.java,name).addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4).build()
             try{
                 val dao=db.tasks()
                 assertEquals(old,dao.get(old.id))
