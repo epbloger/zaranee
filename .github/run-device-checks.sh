@@ -53,7 +53,15 @@ stage=launch
 # Fresh install must begin with POST_NOTIFICATIONS not granted.
 if (( api >= 33 )); then
   adb shell dumpsys package "$package" > "$out/notification-permission-before.txt"
-  grep -q 'android.permission.POST_NOTIFICATIONS: granted=false' "$out/notification-permission-before.txt"
+  # Android 16 can omit ungranted runtime permissions entirely on a fresh install.
+  # Require the manifest permission and runtime-permission section; reject any prior grant.
+  # The real system dialog and granted=true after a UI tap remain mandatory below.
+  grep -Eq '^[[:space:]]*android\.permission\.POST_NOTIFICATIONS[[:space:]]*$' "$out/notification-permission-before.txt"
+  grep -Eq '^[[:space:]]*runtime permissions:[[:space:]]*$' "$out/notification-permission-before.txt"
+  if grep -Eq '^[[:space:]]*android\.permission\.POST_NOTIFICATIONS:[[:space:]]*granted=true' "$out/notification-permission-before.txt"; then
+    echo "::error::Notification permission already granted before first launch"
+    exit 1
+  fi
 fi
 adb shell am start -W -n "$package/.MainActivity" 2>&1 | tee "$out/launch.txt"
 grep -q '^Status: ok' "$out/launch.txt"

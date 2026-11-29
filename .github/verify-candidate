@@ -1,1 +1,1 @@
-Candidate 34: preserve all acceptance tests; fresh uninstall/install avoids Android 13 asynchronous clearApplicationUserData killing the first-launch process.
+Candidate 35: accept Android 16 omitted ungranted permission entry on fresh install; require real permission dialog and confirmed user grant. All acceptance tests retained.
