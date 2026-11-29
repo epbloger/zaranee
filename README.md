@@ -74,4 +74,4 @@
 
 ---
 
-<div align="center"><b>ЗАРАНЕЕ.</b> · Всё важное — вовремя.<br>© 2026 Moorkis Development</div>
+<div align="center"><b>ЗАРАНЕЕ.</b> · Всё важное — вовремя.<br>© 2026 Moorkis Development. Все права защищены.<br><a href="LICENSE">Условия использования исходных материалов</a></div>
