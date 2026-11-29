@@ -41,11 +41,11 @@ import ru.epbloger.zaranee.domain.IntradaySchedule
     Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
         values.forEach{minute->
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                OutlinedButton(enabled=slots!=null,onClick={choose(minute)},modifier=Modifier.weight(1f).heightIn(min=UiSpacing.touch).testTag("slot-time-"+minute)){Icon(Icons.Default.Schedule,null);Spacer(Modifier.width(UiSpacing.small));Text(intradayTime(minute))}
+                OutlinedButton(enabled=slots!=null,onClick={choose(minute)},modifier=Modifier.weight(1f).heightIn(min=UiSpacing.touch).testTag("slot-time-"+minute),shape=UiSpacing.buttonShape){Icon(Icons.Default.Schedule,null);Spacer(Modifier.width(UiSpacing.small));Text(intradayTime(minute))}
                 IconButton(enabled=slots!=null&&values.size>2,onClick={onChange(values.filter{it!=minute}.joinToString(", ",transform=::intradayTime))}){Icon(Icons.Default.Close,"Удалить время "+intradayTime(minute))}
             }
         }
-        OutlinedButton(enabled=slots!=null&&values.size<IntradaySchedule.MAX_SLOTS,onClick={choose(null)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("slot-add")){Text("Добавить время")}
+        OutlinedButton(enabled=slots!=null&&values.size<IntradaySchedule.MAX_SLOTS,onClick={choose(null)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("slot-add"),shape=UiSpacing.buttonShape){Text("Добавить время")}
         if(error)Text("Это время уже добавлено.",color=MaterialTheme.colorScheme.error)
         TextButton(onClick={manual=!manual},modifier=Modifier.testTag("slots-manual")){Text(if(manual)"Скрыть ручной ввод" else "Ввести списком")}
         if(manual||slots==null)OutlinedTextField(value,{onChange(it.take(160))},label={Text("Время через запятую")},modifier=Modifier.fillMaxWidth().testTag("intraday-times"),isError=slots==null,supportingText={Text("Например, 08:00, 14:00, 20:00")},minLines=1,maxLines=3)
@@ -68,7 +68,7 @@ import ru.epbloger.zaranee.domain.IntradaySchedule
         }
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
-        OutlinedTextField(value,{onChange(it.take(5))},label={Text(label)},modifier=Modifier.weight(1f).testTag(tag),singleLine=true,isError=parsed==null,supportingText={if(parsed==null)Text("Например, 09:30")})
+        OutlinedTextField(value,{onChange(it.take(5))},label={Text(label)},modifier=Modifier.weight(1f).testTag(tag),singleLine=true,isError=parsed==null,supportingText={if(parsed==null)Text("Укажи время в формате ЧЧ:ММ, например 09:30.")})
         IconButton(onClick={showPicker=true}){Icon(Icons.Default.Schedule,"Выбрать "+label.lowercase())}
     }
 }

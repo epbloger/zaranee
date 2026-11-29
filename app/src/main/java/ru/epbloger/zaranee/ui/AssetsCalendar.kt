@@ -61,7 +61,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     val counts=remember(byDate){byDate.mapValues{it.value.size}}
     Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
         Text("Календарь",style=MaterialTheme.typography.headlineMedium)
-        Card{Column(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
+        Card{Column(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                 IconButton(enabled=month>YearMonth.of(1900,1),onClick={monthKey=month.minusMonths(1).toString();selected=month.minusMonths(1).atDay(1).toString()}){Icon(Icons.Default.ChevronLeft,"Предыдущий месяц")}
                 Text(title.replaceFirstChar{it.titlecase()},modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
@@ -74,7 +74,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                 Row(Modifier.fillMaxWidth()){
                     repeat(7){col->
                         val day=week*7+col-offset+1
-                        if(day !in 1..month.lengthOfMonth())Spacer(Modifier.weight(1f).height(48.dp))else{
+                        if(day !in 1..month.lengthOfMonth())Spacer(Modifier.weight(1f).height(UiSpacing.touch))else{
                             val date=month.atDay(day).toString()
                             val count=counts[date]?:0
                             val chosen=selected==date
@@ -85,25 +85,25 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                                 Column(Modifier.fillMaxWidth().padding(vertical=UiSpacing.tiny),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny,Alignment.CenterVertically)){
                                     Surface(shape=CircleShape,color=if(chosen)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                         border=if(isToday&&!chosen)BorderStroke(1.dp,MaterialTheme.colorScheme.primary)else null){
-                                        Box(Modifier.sizeIn(minWidth=32.dp,minHeight=32.dp).padding(horizontal=UiSpacing.tiny,vertical=2.dp),contentAlignment=Alignment.Center){
+                                        Box(Modifier.sizeIn(minWidth=32.dp,minHeight=32.dp).padding(horizontal=UiSpacing.tiny,vertical=UiSpacing.hairline),contentAlignment=Alignment.Center){
                                             Text(day.toString(),maxLines=1,color=if(chosen)MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.labelLarge)
                                         }
                                     }
-                                    Box(Modifier.size(5.dp).background(if(count>0)MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,CircleShape))
+                                    Box(Modifier.size(UiSpacing.marker).background(if(count>0)MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,CircleShape))
                                 }
                             }
                         }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){Box(Modifier.size(5.dp).background(MaterialTheme.colorScheme.primary,CircleShape));Text("Есть дела",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};TextButton(onClick={monthKey=YearMonth.from(today).toString();selected=today.toString()}){Text("Сегодня")}}
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){Box(Modifier.size(UiSpacing.marker).background(MaterialTheme.colorScheme.primary,CircleShape));Text("Есть дела",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};TextButton(onClick={monthKey=YearMonth.from(today).toString();selected=today.toString()}){Text("Сегодня")}}
         }}
         Text(LocalDate.parse(selected).format(DateTimeFormatter.ofPattern("d MMMM",Locale.forLanguageTag("ru"))),style=MaterialTheme.typography.titleLarge)
         val dayTasks=byDate[selected].orEmpty()
         if(dayTasks.isNotEmpty())Text("Дел: "+dayTasks.size,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(dayTasks.isEmpty())Text("На этот день нет назначенных дел.")
         dayTasks.take(dayLimit).forEach{(t,occurrence)->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(UiSpacing.card)){Text(t.title,style=MaterialTheme.typography.titleMedium);if(t.intradayTimes!=null)Text(t.dailySlots().joinToString(" · ",transform=::intradayTime),style=MaterialTheme.typography.bodySmall);if(occurrence.projected)Text("Ориентировочно",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.tertiary);Text("${t.minutes} мин · ${t.category}");t.assetId?.let{assetsById[it]}?.let{Text(it.title)}}}}
-        if(dayTasks.size>dayLimit)OutlinedButton(onClick={dayLimit+=30},modifier=Modifier.fillMaxWidth()){Text("Показать ещё · "+(dayTasks.size-dayLimit))}
+        if(dayTasks.size>dayLimit)OutlinedButton(onClick={dayLimit+=30},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Показать ещё · "+(dayTasks.size-dayLimit))}
         Text("Ближайший срок — назначенный. Последующие повторения на год вперёд — ориентировочные; они могут измениться после выполнения или переноса.",style=MaterialTheme.typography.bodySmall)
         CalendarExportPanel(dao,active.any{it.due!=null})
     }
@@ -129,7 +129,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     fun action(expectedEpoch:Long=ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext),block:suspend ()->Unit){if(busy)return;busy=true;scope.launch{try{ru.epbloger.zaranee.notifications.Reminders.withDataLock{if(ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext)==expectedEpoch)block()else error="Данные изменились. Открой вещь заново."}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Не удалось сохранить. Проверь введённые данные."}finally{busy=false}}}
     Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
         Text("Мои вещи",style=MaterialTheme.typography.headlineMedium)
-        Button(enabled=!busy,onClick={draftEpoch=ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext);add=true},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("asset-add")){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text("Добавить вещь")}
+        Button(enabled=!busy,onClick={draftEpoch=ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext);add=true},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("asset-add"),shape=UiSpacing.buttonShape){Icon(Icons.Default.Add,null);Spacer(Modifier.width(UiSpacing.small));Text("Добавить вещь")}
         if(assets.isEmpty())Text("Добавь автомобиль, технику или другую вещь, чтобы вести историю обслуживания.")
         if(assets.size>5||assetQuery.isNotBlank())OutlinedTextField(assetQuery,{assetQuery=it.take(200);assetLimit=25},label={Text("Найти вещь")},singleLine=true,modifier=Modifier.fillMaxWidth())
         if(assets.any{it.archived})FilterChip(selected=showArchived,onClick={showArchived=!showArchived;assetLimit=25},label={Text("Показать архивные")})
@@ -137,20 +137,20 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         visibleAssets.take(assetLimit).forEach{a->
             val linked=linkedByAsset[a.id].orEmpty()
             Card{Column(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
-                Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Inventory2,null);Spacer(Modifier.width(8.dp));Text(a.title,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);IconButton(onClick={expandedId=if(expandedId==a.id)null else a.id}){Icon(if(expandedId==a.id)Icons.Default.ExpandLess else Icons.Default.ExpandMore,"Подробнее")}}
+                Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Inventory2,null);Spacer(Modifier.width(UiSpacing.small));Text(a.title,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);IconButton(onClick={expandedId=if(expandedId==a.id)null else a.id}){Icon(if(expandedId==a.id)Icons.Default.ExpandLess else Icons.Default.ExpandMore,"Подробнее")}}
                 if(a.model.isNotBlank())Text(a.model)
                 if(a.archived)Text("В архиве")
                 a.warrantyUntil?.let{Text("Гарантия до: $it",color=if(it<=LocalDate.now().toString())MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)}
                 a.reading?.let{Text("$it ${a.counterUnit}",style=MaterialTheme.typography.headlineSmall)}
                 Text("Дел обслуживания: ${linked.size}")
                 if(!a.archived){
-                    if(a.counterUnit.isNotBlank())OutlinedButton(enabled=!busy,onClick={draftEpoch=ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext);readingId=a.id},modifier=Modifier.fillMaxWidth()){Text("Добавить показание")}
-                    Button(enabled=!busy,onClick={onNewTask(a.id)},modifier=Modifier.fillMaxWidth()){Text("Добавить обслуживание")}
+                    if(a.counterUnit.isNotBlank())OutlinedButton(enabled=!busy,onClick={draftEpoch=ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext);readingId=a.id},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Добавить показание")}
+                    Button(enabled=!busy,onClick={onNewTask(a.id)},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Добавить обслуживание")}
                 }
                 if(expandedId==a.id){
                     AttachmentPanel(a,dao)
-                    OutlinedButton(enabled=!busy,onClick={draftEpoch=ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext);editId=a.id},modifier=Modifier.fillMaxWidth()){Text("Редактировать вещь")}
-                    if(!a.archived&&a.warrantyUntil!=null)OutlinedButton(enabled=!busy,onClick={action{if(dao.warrantyReminder(a.id,a.revision))notice="Напоминание о гарантии настроено за 14 дней до окончания." else error="Не удалось настроить напоминание."}},modifier=Modifier.fillMaxWidth()){Text("Напомнить об окончании гарантии")}
+                    OutlinedButton(enabled=!busy,onClick={draftEpoch=ru.epbloger.zaranee.notifications.Reminders.epoch(reminderContext);editId=a.id},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Редактировать вещь")}
+                    if(!a.archived&&a.warrantyUntil!=null)OutlinedButton(enabled=!busy,onClick={action{if(dao.warrantyReminder(a.id,a.revision))notice="Напоминание о гарантии настроено за 14 дней до окончания." else error="Не удалось настроить напоминание."}},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Напомнить об окончании гарантии")}
                     if(a.serial.isNotBlank())Text("Серийный номер: "+a.serial)
                     a.storagePlace?.takeIf{it.isNotBlank()}?.let{Text("Место хранения: "+it)}
                     a.consumables?.takeIf{it.isNotBlank()}?.let{Text("Расходники: "+it)}
@@ -163,7 +163,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                     val rate=remember(readings,a.reading,today,zone){
                         a.reading?.let{current->CounterForecast.rate(readings.map{r->CounterForecast.Sample(java.time.Instant.ofEpochMilli(r.recordedAt).atZone(zone).toLocalDate(),r.value)},current,today)}
                     }
-                    linked.take(linkedLimit).forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(UiSpacing.normal)){
+                    linked.take(linkedLimit).forEach{t->OutlinedCard(onClick={onTask(t.id)}){Column(Modifier.fillMaxWidth().padding(UiSpacing.card)){
                         Text(t.title)
                         TaskDeadline(t,today,a)
                         counterLabel(t,a)?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
@@ -179,7 +179,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
                 }
             }}
         }
-        if(visibleAssets.size>assetLimit)OutlinedButton(onClick={assetLimit+=25},modifier=Modifier.fillMaxWidth()){Text("Показать ещё · "+(visibleAssets.size-assetLimit))}
+        if(visibleAssets.size>assetLimit)OutlinedButton(onClick={assetLimit+=25},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Показать ещё · "+(visibleAssets.size-assetLimit))}
     }
     if(add)AssetEditor(saving=busy,onClose={add=false},onSave={a->action(draftEpoch){dao.insertAsset(a);add=false}})
     val editing=assets.firstOrNull{it.id==editId}
@@ -190,7 +190,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
         var value by rememberSaveable{mutableStateOf(a.reading?.toString().orEmpty())}
         val parsed=value.toLongOrNull()
         val valid=parsed!=null&&parsed>=0&&(a.reading==null||parsed>=a.reading)
-        AlertDialog(onDismissRequest={if(!busy)readingId=null},title={Text("Новое показание")},text={OutlinedTextField(value,{value=it.take(24)},label={Text(a.counterUnit)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=value.isNotBlank()&&!valid,supportingText={if(!valid&&value.isNotBlank())Text("Введи число не меньше предыдущего")})},confirmButton={Button(enabled=valid&&!busy,onClick={action(draftEpoch){if(dao.addReading(a.id,readingRevision,parsed!!)){readingId=null;ru.epbloger.zaranee.notifications.Reminders.refresh(reminderContext)} else error="Вещь уже изменена. Попробуй снова."}}){Text("Сохранить")}},dismissButton={TextButton(enabled=!busy,onClick={readingId=null}){Text("Отмена")}})
+        AlertDialog(onDismissRequest={if(!busy)readingId=null},title={Text("Новое показание")},text={OutlinedTextField(value,{value=it.take(24)},label={Text(a.counterUnit)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=!valid,supportingText={if(!valid)Text(if(value.isBlank())"Укажи новое показание." else "Введи число не меньше предыдущего.")})},confirmButton={Button(enabled=valid&&!busy,onClick={action(draftEpoch){if(dao.addReading(a.id,readingRevision,parsed!!)){readingId=null;ru.epbloger.zaranee.notifications.Reminders.refresh(reminderContext)} else error="Вещь уже изменена. Попробуй снова."}},modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Сохранить")}},dismissButton={TextButton(enabled=!busy,onClick={readingId=null}){Text("Отмена")}})
     }
     notice?.let{message->AlertDialog(onDismissRequest={notice=null},title={Text("Готово")},text={Text(message)},confirmButton={TextButton(onClick={notice=null}){Text("Понятно")}})}
     error?.let{message->AlertDialog(onDismissRequest={error=null},title={Text("Не удалось выполнить действие")},text={Text(message)},confirmButton={TextButton(onClick={error=null}){Text("Понятно")}})}
@@ -226,19 +226,19 @@ internal fun counterLabel(t:Task,a:Asset):String?{
     var discard by rememberSaveable{mutableStateOf(false)}
     val dismiss={if(!saving){if(draft!=initialDraft)discard=true else onClose()}}
     AlertDialog(onDismissRequest=dismiss,title={Text(if(initial==null)"Новая вещь" else "Редактировать вещь")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
-        OutlinedTextField(title,{title=it.take(201)},label={Text("Название")},modifier=Modifier.fillMaxWidth().testTag("asset-title"),singleLine=true,isError=title.length>200,supportingText={if(title.length>200)Text("Не более 200 символов")})
+        OutlinedTextField(title,{title=it.take(201)},label={Text("Название")},modifier=Modifier.fillMaxWidth().testTag("asset-title"),singleLine=true,isError=title.isBlank()||title.length>200,supportingText={Text(if(title.isBlank())"Укажи название вещи." else if(title.length>200)"Не более 200 символов." else "Обязательное поле")})
         if(initial==null)Text("Например, автомобиль, кофемашина или фильтр воды.",style=MaterialTheme.typography.bodySmall)
         TextButton(onClick={detailsOpen=!showDetails},enabled=detailsValid,modifier=Modifier.testTag("asset-details")){Text(if(!detailsValid)"Исправь данные о вещи" else if(showDetails)"Скрыть детали" else "Добавить данные о вещи")}
         if(showDetails){
         OutlinedTextField(model,{model=it.take(201)},label={Text("Модель (необязательно)")},singleLine=true,isError=model.length>200,supportingText={if(model.length>200)Text("Не более 200 символов")})
         OutlinedTextField(serial,{serial=it.take(201)},label={Text("Серийный номер")},singleLine=true,isError=serial.length>200,supportingText={if(serial.length>200)Text("Не более 200 символов")})
-        OutlinedTextField(place,{place=it.take(201)},label={Text("Место хранения")},modifier=Modifier.fillMaxWidth(),singleLine=true,isError=place.length>200)
-        OutlinedTextField(consumables,{consumables=it.take(201)},label={Text("Расходники")},modifier=Modifier.fillMaxWidth(),singleLine=true,isError=consumables.length>200)
-        OutlinedTextField(partNumber,{partNumber=it.take(201)},label={Text("Артикул запчасти")},modifier=Modifier.fillMaxWidth(),singleLine=true,isError=partNumber.length>200)
-        OutlinedTextField(cost,{cost=it.take(24)},label={Text("Стоимость покупки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null)
+        OutlinedTextField(place,{place=it.take(201)},label={Text("Место хранения")},modifier=Modifier.fillMaxWidth(),singleLine=true,isError=place.length>200,supportingText={if(place.length>200)Text("Не более 200 символов.")})
+        OutlinedTextField(consumables,{consumables=it.take(201)},label={Text("Расходники")},modifier=Modifier.fillMaxWidth(),singleLine=true,isError=consumables.length>200,supportingText={if(consumables.length>200)Text("Не более 200 символов.")})
+        OutlinedTextField(partNumber,{partNumber=it.take(201)},label={Text("Артикул запчасти")},modifier=Modifier.fillMaxWidth(),singleLine=true,isError=partNumber.length>200,supportingText={if(partNumber.length>200)Text("Не более 200 символов.")})
+        OutlinedTextField(cost,{cost=it.take(24)},label={Text("Стоимость покупки, ₽")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null,supportingText={if(cost.isNotBlank()&&amount==null)Text("Укажи корректную сумму, например 250,50.")})
         OutlinedTextField(notes,{notes=it.take(2001)},label={Text("Заметки")},minLines=2,maxLines=4,isError=notes.length>2000,supportingText={if(notes.length>2000)Text("Не более 2000 символов")})
-        OutlinedButton(onClick={picker=1}){Text("Куплена: "+(bought?:"не указано"))}
-        OutlinedButton(onClick={picker=2}){Text("Гарантия до: "+(warranty?:"не указано"))}
+        OutlinedButton(onClick={picker=1},modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Куплена: "+(bought?:"не указано"))}
+        OutlinedButton(onClick={picker=2},modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Гарантия до: "+(warranty?:"не указано"))}
         if(bought!=null&&warranty!=null&&warranty!!<bought!!)Text("Гарантия не может закончиться до покупки.",color=MaterialTheme.colorScheme.error)
         }
         if(initial==null){
@@ -248,7 +248,7 @@ internal fun counterLabel(t:Task,a:Asset):String?{
             if(unit.isNotBlank())OutlinedTextField(reading,{reading=it.take(24)},label={Text("Текущее показание")},modifier=Modifier.fillMaxWidth().testTag("asset-reading"),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=parsed==null||parsed<0,supportingText={if(parsed==null||parsed<0)Text("Введи целое число от 0")})
             }
         }else if(unit.isNotBlank())Text("Счётчик: "+reading+" "+unit+". Показания меняются в карточке вещи.",style=MaterialTheme.typography.bodySmall)
-    }},confirmButton={Button(modifier=Modifier.testTag("asset-save"),enabled=valid&&!saving,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed,revision=revision,serial=serial.trim(),purchaseCostMinor=amount,notes=notes.trim(),storagePlace=place.trim().ifBlank{null},consumables=consumables.trim().ifBlank{null},partNumber=partNumber.trim().ifBlank{null}))}){Text("Сохранить")}},dismissButton={TextButton(enabled=!saving,onClick=dismiss){Text("Отмена")}})
+    }},confirmButton={Button(modifier=(Modifier.testTag("asset-save")).heightIn(min=UiSpacing.touch),enabled=valid&&!saving,onClick={onSave(Asset(id=draftId,title=title.trim(),model=model.trim(),purchaseDate=bought,warrantyUntil=warranty,counterUnit=unit.trim(),reading=parsed,revision=revision,serial=serial.trim(),purchaseCostMinor=amount,notes=notes.trim(),storagePlace=place.trim().ifBlank{null},consumables=consumables.trim().ifBlank{null},partNumber=partNumber.trim().ifBlank{null}))},shape=UiSpacing.buttonShape){Text("Сохранить")}},dismissButton={TextButton(enabled=!saving,onClick=dismiss){Text("Отмена")}})
     if(discard)DiscardDraftDialog(onKeep={discard=false},onDiscard={discard=false;onClose()})
     if(picker!=0){
         val existing=(if(picker==1)bought else warranty)?.let(LocalDate::parse)

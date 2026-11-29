@@ -34,23 +34,24 @@ import java.time.format.DateTimeFormatter
                 FilterChip(selected=action==BatchAction.COMPLETE,enabled=!busy,onClick={if(action!=BatchAction.COMPLETE){action=BatchAction.COMPLETE;selected=emptyMap()}},label={Text("Выполнить")})
                 FilterChip(selected=action==BatchAction.MOVE,enabled=!busy,onClick={if(action!=BatchAction.MOVE){action=BatchAction.MOVE;selected=emptyMap()}},label={Text("Перенести")})
             }}
-            if(action==BatchAction.MOVE)item{OutlinedButton(enabled=!busy,onClick={picker=true},modifier=Modifier.fillMaxWidth()){Text("Новый срок: "+date.format(DateTimeFormatter.ofPattern("dd.MM.uuuu")))}}
+            if(action==BatchAction.MOVE)item{OutlinedButton(enabled=!busy,onClick={picker=true},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Новый срок: "+date.format(DateTimeFormatter.ofPattern("dd.MM.uuuu")))}}
             item{Text(if(action==BatchAction.COMPLETE)"Отметим выбранные дела выполненными сегодня. Дела со счётчиком или незавершённым чек-листом выполняются отдельно." else "Перенесём ближайшие сроки на выбранную дату. Строгие сроки и дела со счётчиком не изменятся.",style=MaterialTheme.typography.bodySmall)}
             item{Text("Выбрано: "+selected.size+" из "+BatchPolicy.MAX,style=MaterialTheme.typography.titleSmall)}
             if(candidates.isEmpty())item{Text("Нет подходящих дел.")}
-            else items(candidates,key={it.id}){t->
+            if(candidates.isNotEmpty()&&selected.isEmpty())item{Text("Выбери хотя бы одно дело.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
+            if(candidates.isNotEmpty())items(candidates,key={it.id}){t->
                     val checked=t.id in selected
                     val enabled=!busy&&(checked||selected.size<BatchPolicy.MAX)
                     Row(Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("batch-row-"+t.id).toggleable(value=checked,enabled=enabled,role=Role.Checkbox,onValueChange={value->selected=if(value)selected+(t.id to BatchRef(t.id,t.revision))else selected-t.id}),verticalAlignment=Alignment.CenterVertically){
                         Checkbox(checked=checked,onCheckedChange=null,enabled=enabled)
-                        Column(Modifier.weight(1f).padding(start=8.dp)){Text(t.title);Text(t.due?:"Без срока",style=MaterialTheme.typography.bodySmall)}
+                        Column(Modifier.weight(1f).padding(start=UiSpacing.small)){Text(t.title);Text(t.due?:"Без срока",style=MaterialTheme.typography.bodySmall)}
                     }
             }
             if(selected.isNotEmpty()&&!valid)item{Text("Некоторые дела изменились. Сбрось выбор и выбери их заново.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
             if(selected.isNotEmpty())item{TextButton(enabled=!busy,onClick={selected=emptyMap()}){Text("Сбросить выбор")}}
             if(busy)item{LinearProgressIndicator(Modifier.fillMaxWidth())}
         }
-    },confirmButton={Button(enabled=valid&&!busy,modifier=Modifier.testTag("batch-confirm"),onClick={onApply(selected.values.toList(),action,target)}){Text(if(action==BatchAction.COMPLETE)"Выполнить ("+selected.size+")" else "Перенести ("+selected.size+")")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Отмена")}})
+    },confirmButton={Button(enabled=valid&&!busy,modifier=(Modifier.testTag("batch-confirm")).heightIn(min=UiSpacing.touch),onClick={onApply(selected.values.toList(),action,target)},shape=UiSpacing.buttonShape,colors=ButtonDefaults.buttonColors(containerColor=if(action==BatchAction.MOVE)MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,contentColor=if(action==BatchAction.MOVE)MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary)){Text(if(action==BatchAction.COMPLETE)"Выполнить ("+selected.size+")" else "Перенести ("+selected.size+")")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Отмена")}})
     if(picker){
         val state=rememberDatePickerState(initialSelectedDateMillis=date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),yearRange=1900..9999)
         DatePickerDialog(onDismissRequest={picker=false},confirmButton={TextButton(enabled=state.selectedDateMillis!=null,onClick={state.selectedDateMillis?.let{date=Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate();selected=emptyMap()};picker=false}){Text("Выбрать")}},dismissButton={TextButton(onClick={picker=false}){Text("Отмена")}}){DatePicker(state)}

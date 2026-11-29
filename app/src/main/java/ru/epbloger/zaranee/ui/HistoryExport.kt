@@ -1,4 +1,6 @@
 package ru.epbloger.zaranee.ui
+
+import androidx.compose.foundation.layout.heightIn
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,7 +48,8 @@ import java.time.LocalDate
             }
         }
     }
-    OutlinedButton(enabled=hasRows&&!busy,onClick={confirm=true},modifier=Modifier.fillMaxWidth()){Text(if(busy)"Сохраняем…" else "Экспорт истории в CSV")}
-    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Экспорт истории")},text={Text("Сохраним "+(if(taskId==null)"всю историю" else "историю выбранного дела")+" в открытый CSV-файл. В нём могут быть личные заметки и расходы.")},confirmButton={Button(onClick={confirm=false;request("zaranee-history-"+LocalDate.now()+".csv")}){Text("Сохранить")}},dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
+    OutlinedButton(enabled=hasRows&&!busy,onClick={confirm=true},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text(if(busy)"Сохраняем…" else "Экспорт истории в CSV")}
+    if(!hasRows&&!busy)Text("Нет записей для экспорта.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Экспорт истории")},text={Text("Сохраним "+(if(taskId==null)"всю историю" else "историю выбранного дела")+" в открытый CSV-файл. В нём могут быть личные заметки и расходы.")},confirmButton={Button(onClick={confirm=false;request("zaranee-history-"+LocalDate.now()+".csv")},modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Сохранить")}},dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
     message?.let{AlertDialog(onDismissRequest={message=null},title={Text("Экспорт")},text={Text(it)},confirmButton={TextButton(onClick={message=null}){Text("Понятно")}})}
 }

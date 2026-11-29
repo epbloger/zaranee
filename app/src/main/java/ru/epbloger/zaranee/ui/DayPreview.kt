@@ -35,7 +35,7 @@ import java.time.LocalDate
         }else{
             Text("Будущие повторы показаны предварительно. Срок может измениться после выполнения.",style=MaterialTheme.typography.bodySmall)
             if(planned.isEmpty())Text("На завтра ничего не запланировано.")
-            planned.take(limit).forEach{t->OutlinedCard{Column(Modifier.fillMaxWidth().padding(UiSpacing.normal)){Text(t.title,style=MaterialTheme.typography.titleMedium);if(t.intradayTimes!=null)Text(t.dailySlots().joinToString(" · ",transform=::intradayTime));if(t.goalTarget!=null)Text("Цель: "+t.goalTarget+" "+t.goalLabel)}}}
+            planned.take(limit).forEach{t->OutlinedCard{Column(Modifier.fillMaxWidth().padding(UiSpacing.card)){Text(t.title,style=MaterialTheme.typography.titleMedium);if(t.intradayTimes!=null)Text(t.dailySlots().joinToString(" · ",transform=::intradayTime));if(t.goalTarget!=null)Text("Цель: "+t.goalTarget+" "+t.goalLabel)}}}
             if(planned.size>limit)TextButton(onClick={limit+=30}){Text("Показать ещё")}
         }
     }

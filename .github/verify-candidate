@@ -1,1 +1,1 @@
-Candidate 35: accept Android 16 omitted ungranted permission entry on fresh install; require real permission dialog and confirmed user grant. All acceptance tests retained.
+Candidate 36: consistent spacing, button geometry and role colors, explicit field warnings; verify complete existing Android suite plus warning and geometry assertions.

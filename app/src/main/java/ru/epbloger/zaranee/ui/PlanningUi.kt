@@ -33,5 +33,5 @@ import java.util.Locale
         if(result.moves.isEmpty())Text("Подходящих переносов нет. Можно изменить допустимый перенос в настройках дела.")
         else result.moves.forEach{m->Text((titles[m.id]?:m.id)+": "+m.from.format(fmt)+" → "+m.to.format(fmt))}
         Text("Это предварительный план. Ничего не изменится без твоего подтверждения.",style=MaterialTheme.typography.bodySmall)
-    }},confirmButton={Button(enabled=result.moves.isNotEmpty(),onClick={onApply(result.moves)}){Text("Применить")}},dismissButton={TextButton(onClick=onClose){Text("Закрыть")}})
+    }},confirmButton={Button(enabled=result.moves.isNotEmpty(),onClick={onApply(result.moves)},modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.tertiary,contentColor=MaterialTheme.colorScheme.onTertiary)){Text("Применить")}},dismissButton={TextButton(onClick=onClose){Text("Закрыть")}})
 }

@@ -18,7 +18,7 @@ import ru.epbloger.zaranee.domain.TaskSearchIndex
         val key=TaskSearchIndex.normalize(query).trim()
         categories.filter{TaskSearchIndex.normalize(it).contains(key)}
     }
-    OutlinedButton(onClick={query="";open=true},modifier=Modifier.fillMaxWidth().testTag("task-category-filter")){
+    OutlinedButton(onClick={query="";open=true},modifier=(Modifier.fillMaxWidth().testTag("task-category-filter")).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){
         Text("Категория: "+(selected?:"Все категории"))
     }
     if(open)AlertDialog(onDismissRequest={open=false},title={Text("Категория")},text={

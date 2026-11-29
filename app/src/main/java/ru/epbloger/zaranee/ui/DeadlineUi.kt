@@ -18,7 +18,7 @@ import java.util.Locale
 
 @Composable internal fun DeadlineTile(title:String,count:Int,background:Color,foreground:Color,modifier:Modifier=Modifier,onClick:()->Unit){
     Surface(onClick=onClick,modifier=modifier.heightIn(min=84.dp),shape=MaterialTheme.shapes.medium,color=background,contentColor=foreground){
-        Column(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
+        Column(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
             Text(count.toString(),style=MaterialTheme.typography.headlineMedium)
             Text(title,style=MaterialTheme.typography.bodySmall)
         }
@@ -49,7 +49,7 @@ import java.util.Locale
         else->colors.surfaceVariant to colors.onSurfaceVariant
     }
     Surface(color=background,contentColor=foreground,shape=MaterialTheme.shapes.small,modifier=Modifier.fillMaxWidth()){
-        Column(Modifier.padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(2.dp)){
+        Column(Modifier.padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.hairline)){
             Text(text,style=MaterialTheme.typography.titleMedium,modifier=Modifier.testTag("deadline-"+task.id))
             if(task.intradayTimes==null&&due!=null&&!task.closed)Text("Срок: "+due.format(DateTimeFormatter.ofPattern("d MMMM yyyy",Locale.forLanguageTag("ru"))),style=MaterialTheme.typography.bodySmall)
             if(active&&reached&&delta!=null&&delta<=0L)Text("Достигнут порог счётчика",style=MaterialTheme.typography.bodySmall)

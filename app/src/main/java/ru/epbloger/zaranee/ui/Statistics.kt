@@ -39,13 +39,13 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     AlertDialog(onDismissRequest=dismiss,title={Text("Выполнение дела")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
         Text(task.title,style=MaterialTheme.typography.titleMedium)
         if(!task.checklistComplete())Text("При сохранении дело будет полностью выполнено, включая оставшиеся пункты чек-листа.")
-        OutlinedButton(enabled=task.counterStep==null,onClick={picker=true},modifier=Modifier.fillMaxWidth()){Text("Дата: "+dateLabel(date))}
+        OutlinedButton(enabled=task.counterStep==null,onClick={picker=true},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Дата: "+dateLabel(date))}
         if(task.counterStep!=null)Text("Для обслуживания по счётчику используется сегодняшнее показание.",style=MaterialTheme.typography.bodySmall)
         if(!dateValid)Text("Выбери дату не позже сегодня и не раньше последнего выполнения.",color=MaterialTheme.colorScheme.error)
         OutlinedTextField(cost,{cost=it.take(24)},label={Text("Расходы, ₽ (необязательно)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,isError=cost.isNotBlank()&&amount==null,supportingText={if(cost.isNotBlank()&&amount==null)Text("Укажи сумму, например 250,50")})
-        OutlinedTextField(duration,{duration=it.take(12)},label={Text("Потрачено минут (необязательно)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=duration.isNotBlank()&&(minutes==null||minutes !in 1..1440),supportingText={Text("Без значения используем оценку: ${task.minutes} мин")})
+        OutlinedTextField(duration,{duration=it.take(12)},label={Text("Потрачено минут (необязательно)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,isError=duration.isNotBlank()&&(minutes==null||minutes !in 1..1440),supportingText={Text(if(duration.isNotBlank()&&(minutes==null||minutes !in 1..1440))"Укажи от 1 до 1440 минут." else "Без значения используем оценку: ${task.minutes} мин")})
         OutlinedTextField(note,{note=it.take(2001)},label={Text("Заметка")},minLines=2,maxLines=4,isError=note.length>2000,supportingText={if(note.length>2000)Text("Не более 2000 символов")})
-    }},confirmButton={Button(enabled=valid,onClick={onSave(parsed,amount,minutes,note)}){Text("Выполнено")}},dismissButton={TextButton(onClick=dismiss){Text("Отмена")}})
+    }},confirmButton={Button(enabled=valid,onClick={onSave(parsed,amount,minutes,note)},modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Выполнено")}},dismissButton={TextButton(onClick=dismiss){Text("Отмена")}})
     if(discard)DiscardDraftDialog(onKeep={discard=false},onDiscard={discard=false;onClose()})
     if(picker){
         val state=rememberDatePickerState(initialSelectedDateMillis=parsed.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),yearRange=1900..9999)
@@ -91,13 +91,13 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
     Column(verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
         Text("Статистика",style=MaterialTheme.typography.headlineMedium)
         FlowRow(horizontalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){listOf("Неделя","Месяц","Год","Всё").forEach{p->FilterChip(selected=period==p,onClick={period=p},label={Text(p)})}}
-        Box{OutlinedButton(onClick={categoriesExpanded=true},modifier=Modifier.fillMaxWidth()){Text(category?:"Все категории")};DropdownMenu(expanded=categoriesExpanded,onDismissRequest={categoriesExpanded=false}){DropdownMenuItem(text={Text("Все категории")},onClick={category=null;categoriesExpanded=false});(history.map{it.category}+tasks.map{it.category}).distinct().sorted().forEach{c->DropdownMenuItem(text={Text(if(c=="Все категории")"Категория: "+c else c)},onClick={category=c;categoriesExpanded=false})}}}
-        if(assets.isNotEmpty())Box{OutlinedButton(onClick={assetsExpanded=true},modifier=Modifier.fillMaxWidth()){Text(assets.firstOrNull{it.id==assetId}?.title?:"Все вещи")};DropdownMenu(expanded=assetsExpanded,onDismissRequest={assetsExpanded=false}){DropdownMenuItem(text={Text("Все вещи")},onClick={assetId=null;assetsExpanded=false});assets.forEach{a->DropdownMenuItem(text={Text(a.title)},onClick={assetId=a.id;assetsExpanded=false})}}}
+        Box{OutlinedButton(onClick={categoriesExpanded=true},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text(category?:"Все категории")};DropdownMenu(expanded=categoriesExpanded,onDismissRequest={categoriesExpanded=false}){DropdownMenuItem(text={Text("Все категории")},onClick={category=null;categoriesExpanded=false});(history.map{it.category}+tasks.map{it.category}).distinct().sorted().forEach{c->DropdownMenuItem(text={Text(if(c=="Все категории")"Категория: "+c else c)},onClick={category=c;categoriesExpanded=false})}}}
+        if(assets.isNotEmpty())Box{OutlinedButton(onClick={assetsExpanded=true},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text(assets.firstOrNull{it.id==assetId}?.title?:"Все вещи")};DropdownMenu(expanded=assetsExpanded,onDismissRequest={assetsExpanded=false}){DropdownMenuItem(text={Text("Все вещи")},onClick={assetId=null;assetsExpanded=false});assets.forEach{a->DropdownMenuItem(text={Text(a.title)},onClick={assetId=a.id;assetsExpanded=false})}}}
         Row(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){Metric("Выполнено",done.size.toString(),Modifier.weight(1f));Metric("Вовремя",if(scheduled.isEmpty())"—" else "${scheduled.count{it.completed<=it.scheduled!!}*100/scheduled.size}%",Modifier.weight(1f))}
         Row(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small)){Metric("Расходы",if(costs.isEmpty())"—" else Money.rubles(total),Modifier.weight(1f));Metric("Пропущено",filtered.count{it.skipped}.toString(),Modifier.weight(1f))}
         if(goals.isNotEmpty())Text("Записей прогресса целей: "+goals.size,style=MaterialTheme.typography.bodyMedium)
         TextButton(onClick={showTiming=!showTiming},modifier=Modifier.testTag("deadline-statistics")){Text(if(showTiming)"Скрыть соблюдение сроков" else "Подробнее о сроках")}
-        if(showTiming)OutlinedCard{Column(Modifier.fillMaxWidth().padding(UiSpacing.normal),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
+        if(showTiming)OutlinedCard{Column(Modifier.fillMaxWidth().padding(UiSpacing.card),verticalArrangement=Arrangement.spacedBy(UiSpacing.tiny)){
             Text("Вовремя: "+timing.onTime+" · с опозданием: "+timing.late)
             Text("Просрочено сейчас: "+overdue)
             if(timing.late>0)Text("Среднее опоздание: "+String.format(Locale.forLanguageTag("ru"),"%.1f",timing.averageLateDays)+" дн.")
@@ -107,16 +107,16 @@ private fun dateLabel(value:String)=LocalDate.parse(value).format(readableDate)
         if(done.isEmpty())Text("За выбранный период пока нет выполненных дел. Попробуй изменить фильтры.")
         else{
             Text("Выполнения по категориям",style=MaterialTheme.typography.titleLarge)
-            done.groupingBy{it.category}.eachCount().entries.sortedByDescending{it.value}.forEach{(name,n)->Text("$name · $n");LinearProgressIndicator(progress={n.toFloat()/done.size},modifier=Modifier.fillMaxWidth().height(8.dp))}
-            if(total>0){Text("Расходы по категориям",style=MaterialTheme.typography.titleLarge);costs.groupBy{it.category}.mapValues{(_,rows)->rows.sumOf{it.costMinor!!}}.entries.sortedByDescending{it.value}.forEach{(name,n)->Text("$name · "+Money.rubles(n));LinearProgressIndicator(progress={n.toFloat()/total.toFloat()},modifier=Modifier.fillMaxWidth().height(8.dp),color=MaterialTheme.colorScheme.tertiary)}}
+            done.groupingBy{it.category}.eachCount().entries.sortedByDescending{it.value}.forEach{(name,n)->Text("$name · $n");LinearProgressIndicator(progress={n.toFloat()/done.size},modifier=Modifier.fillMaxWidth().height(UiSpacing.graph))}
+            if(total>0){Text("Расходы по категориям",style=MaterialTheme.typography.titleLarge);costs.groupBy{it.category}.mapValues{(_,rows)->rows.sumOf{it.costMinor!!}}.entries.sortedByDescending{it.value}.forEach{(name,n)->Text("$name · "+Money.rubles(n));LinearProgressIndicator(progress={n.toFloat()/total.toFloat()},modifier=Modifier.fillMaxWidth().height(UiSpacing.graph),color=MaterialTheme.colorScheme.tertiary)}}
             Text("Выполнено по дням · последние 7 дней",style=MaterialTheme.typography.titleMedium)
             val dates=(6 downTo 0).map{today.minusDays(it.toLong())}
             val counts=dates.map{d->done.count{it.completed==d.toString()}}
             val max=(counts.maxOrNull()?:0).coerceAtLeast(1)
-            dates.zip(counts).forEach{(date,n)->Row(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Text(date.format(DateTimeFormatter.ofPattern("dd.MM")),Modifier.width(48.dp));LinearProgressIndicator(progress={n.toFloat()/max},modifier=Modifier.weight(1f).height(8.dp));Text(n.toString())}}
+            dates.zip(counts).forEach{(date,n)->Row(horizontalArrangement=Arrangement.spacedBy(UiSpacing.small),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Text(date.format(DateTimeFormatter.ofPattern("dd.MM")),Modifier.width(UiSpacing.touch));LinearProgressIndicator(progress={n.toFloat()/max},modifier=Modifier.weight(1f).height(UiSpacing.graph));Text(n.toString())}}
         }
     }
 }
 @Composable private fun Metric(label:String,value:String,modifier:Modifier=Modifier){
-    Card(modifier=modifier,colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(UiSpacing.normal)){Text(label,style=MaterialTheme.typography.labelMedium);Text(value,style=MaterialTheme.typography.titleLarge)}}
+    Card(modifier=modifier,colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)){Column(Modifier.fillMaxWidth().padding(UiSpacing.card)){Text(label,style=MaterialTheme.typography.labelMedium);Text(value,style=MaterialTheme.typography.titleLarge)}}
 }

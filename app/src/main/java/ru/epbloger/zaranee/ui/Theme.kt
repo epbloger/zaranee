@@ -37,9 +37,14 @@ internal object UiSpacing {
     val tiny=4.dp
     val small=8.dp
     val normal=12.dp
+    val hairline=2.dp
     val card=16.dp
     val screen=16.dp
     val touch=48.dp
+    val brand=48.dp
+    val marker=5.dp
+    val graph=8.dp
+    val buttonShape=RoundedCornerShape(12.dp)
 }
 private val Type=Typography(
     headlineLarge=TextStyle(fontWeight=FontWeight.Bold,fontSize=30.sp,lineHeight=37.sp),

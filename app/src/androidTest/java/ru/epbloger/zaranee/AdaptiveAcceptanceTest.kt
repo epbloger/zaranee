@@ -80,7 +80,13 @@ class AdaptiveAcceptanceTest {
         compose.onNodeWithTag("category-editor-list").performScrollToNode(hasText("Дом"))
         compose.onNodeWithText("Дом",substring=false).assertIsDisplayed().performClick()
         capture("large-dark-editor-name")
-        compose.onNodeWithTag("task-next").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.onNodeWithTag("task-next").assertIsDisplayed().assertIsEnabled()
+        val nextBounds=compose.onNodeWithTag("task-next").fetchSemanticsNode().boundsInRoot
+        val backBounds=compose.onNodeWithTag("task-back").fetchSemanticsNode().boundsInRoot
+        assertTrue("Editor navigation buttons must share their height",kotlin.math.abs(nextBounds.height-backBounds.height)<=1f)
+        assertTrue("Editor navigation buttons must share their width",kotlin.math.abs(nextBounds.width-backBounds.width)<=1f)
+        assertTrue("Primary action must have a 48dp minimum touch height",nextBounds.height+1f>=48f*context.resources.displayMetrics.density)
+        compose.onNodeWithTag("task-next").performClick()
         compose.onNodeWithTag("task-save").assertIsDisplayed().assertIsEnabled()
         capture("large-dark-editor")
         compose.onNodeWithTag("task-details").performClick()

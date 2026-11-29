@@ -25,7 +25,7 @@ import kotlinx.coroutines.*
 
 private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS
 @Composable private fun PinField(value:String,onChange:(String)->Unit,label:String){
-    OutlinedTextField(value,{onChange(it.filter{ch->ch in '0'..'9'}.take(6))},label={Text(label)},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),modifier=Modifier.fillMaxWidth())
+    OutlinedTextField(value,{onChange(it.filter{ch->ch in '0'..'9'}.take(6))},label={Text(label)},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),modifier=Modifier.fillMaxWidth(),isError=!LockStore.valid(value),supportingText={if(!LockStore.valid(value))Text("Введи 6 цифр.")})
 }
 @Composable fun PinScreen(activity:FragmentActivity,onUnlock:()->Unit){
     val context=LocalContext.current
@@ -36,19 +36,19 @@ private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(Biomet
     val scope=rememberCoroutineScope()
     LaunchedEffect(Unit){while(true){seconds=LockStore.remaining(context);delay(1000)}}
     Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
-            Icon(Icons.Default.Lock,null,Modifier.size(48.dp),tint=MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(20.dp));Text("ЗАРАНЕЕ.",style=MaterialTheme.typography.headlineLarge)
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(UiSpacing.screen),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+            Icon(Icons.Default.Lock,null,Modifier.size(UiSpacing.brand),tint=MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(UiSpacing.card));Text("ЗАРАНЕЕ.",style=MaterialTheme.typography.headlineLarge)
             Text("Введи PIN-код, чтобы открыть приложение")
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(UiSpacing.normal))
             PinField(pin,{pin=it;message=""},"PIN-код")
             if(seconds>0)Text("Повтори через $seconds сек.",color=MaterialTheme.colorScheme.error)
             else if(message.isNotEmpty())Text(message,color=MaterialTheme.colorScheme.error)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(UiSpacing.normal))
             Button(enabled=!busy&&LockStore.valid(pin)&&seconds==0L,onClick={
                 busy=true;val entered=pin;pin=""
                 scope.launch{try{val ok=withContext(Dispatchers.Default){LockStore.verify(context,entered)};if(ok)onUnlock()else message="Неверный PIN-код"}catch(e:CancellationException){throw e}catch(_:Exception){message="Не удалось проверить PIN-код"}finally{busy=false}}
-            },modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch)){Text("Открыть")}
+            },modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Открыть")}
             if(LockStore.biometric(context)&&supported(context))OutlinedButton(enabled=!busy,onClick={
                 busy=true
                 try{
@@ -59,7 +59,7 @@ private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(Biomet
                     })
                     prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Открыть ЗАРАНЕЕ.").setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).setNegativeButtonText("Ввести PIN").build())
                 }catch(_:Exception){busy=false;message="Биометрия сейчас недоступна"}
-            },modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch)){Text("Открыть биометрией")}
+            },modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Открыть биометрией")}
         }
     }
 }
@@ -81,8 +81,8 @@ private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(Biomet
         Text(if(enabled)"PIN-код включён" else "Приложение открывается без PIN-кода")
         Text("Блокировка защищает интерфейс от случайного доступа к телефону. Она не шифрует базу данных. Храни резервную копию в безопасном месте.")
         if(enabled)Text("При блокировке скрываются названия дел в уведомлениях и виджете.")
-        Button(onClick={open(false)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch)){Text(if(enabled)"Изменить PIN и биометрию" else "Установить PIN")}
-        if(enabled)OutlinedButton(onClick={open(true)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch)){Text("Отключить блокировку")}
+        Button(onClick={open(false)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text(if(enabled)"Изменить PIN и биометрию" else "Установить PIN")}
+        if(enabled)OutlinedButton(onClick={open(true)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Отключить блокировку")}
     }
     if(dialog){
         val valid=(!enabled||LockStore.valid(old))&&(disabling||LockStore.valid(pin)&&pin==repeat)
@@ -91,7 +91,7 @@ private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(Biomet
             if(!disabling){
                 PinField(pin,{pin=it;error=""},"Новый PIN (6 цифр)")
                 PinField(repeat,{repeat=it;error=""},"Повтори PIN")
-                if(repeat.isNotEmpty()&&repeat!=pin)Text("PIN-коды не совпадают",color=MaterialTheme.colorScheme.error)
+                if(LockStore.valid(pin)&&repeat.isNotEmpty()&&repeat!=pin)Text("PIN-коды не совпадают",color=MaterialTheme.colorScheme.error)
                 if(supported(context))Row(verticalAlignment=Alignment.CenterVertically){Text("Разрешить биометрию",Modifier.weight(1f));Switch(checked=bio,onCheckedChange={bio=it})}
                 Text("Если забудешь PIN и биометрия недоступна, открыть локальные данные не получится. Не забудь создать внешнюю резервную копию.",style=MaterialTheme.typography.bodySmall)
             }
@@ -103,6 +103,6 @@ private fun supported(c:Context)=BiometricManager.from(c).canAuthenticate(Biomet
                 if(ok){enabled=LockStore.enabled(context);dialog=false;old="";pin="";repeat="";onChanged()}
                 else error=if(LockStore.remaining(context)>0)"Слишком много попыток. Подожди минуту." else "Неверный текущий PIN"
             }catch(e:CancellationException){throw e}catch(_:Exception){error="Не удалось сохранить настройки"}finally{busy=false}}
-        }){Text(if(disabling)"Отключить" else "Сохранить")}},dismissButton={TextButton(enabled=!busy,onClick={dialog=false;old="";pin="";repeat=""}){Text("Отмена")}})
+        },modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text(if(disabling)"Отключить" else "Сохранить")}},dismissButton={TextButton(enabled=!busy,onClick={dialog=false;old="";pin="";repeat=""}){Text("Отмена")}})
     }
 }

@@ -1,5 +1,7 @@
 package ru.epbloger.zaranee.ui
 
+import androidx.compose.foundation.layout.heightIn
+
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
@@ -59,7 +61,8 @@ import java.time.LocalDate
             }
         }
     }
-    OutlinedButton(enabled=hasDates&&!busy,onClick={confirm=true},modifier=Modifier.fillMaxWidth().testTag("calendar-export")){Text(if(busy)"Сохраняем…" else "Экспорт в календарь")}
-    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Экспорт в календарь")},text={Text("Сохраним ближайшие назначенные сроки активных дел как события на весь день, а внутридневные дела — со временем. В файл попадут только названия, даты и время. Будущие повторы, заметки и расходы не экспортируются. Это снимок расписания, а не синхронизация.")},confirmButton={Button(onClick={confirm=false;request("zaranee-calendar-"+LocalDate.now()+".ics")}){Text("Сохранить файл")}},dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
+    OutlinedButton(enabled=hasDates&&!busy,onClick={confirm=true},modifier=(Modifier.fillMaxWidth().testTag("calendar-export")).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text(if(busy)"Сохраняем…" else "Экспорт в календарь")}
+    if(!hasDates&&!busy)Text("Нет дел с назначенным сроком для экспорта.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Экспорт в календарь")},text={Text("Сохраним ближайшие назначенные сроки активных дел как события на весь день, а внутридневные дела — со временем. В файл попадут только названия, даты и время. Будущие повторы, заметки и расходы не экспортируются. Это снимок расписания, а не синхронизация.")},confirmButton={Button(onClick={confirm=false;request("zaranee-calendar-"+LocalDate.now()+".ics")},modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Сохранить файл")}},dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
     message?.let{AlertDialog(onDismissRequest={message=null},title={Text("Экспорт календаря")},text={Text(it)},confirmButton={TextButton(onClick={message=null}){Text("Понятно")}})}
 }

@@ -18,7 +18,7 @@ import java.util.Locale
 
 internal fun draftFingerprint(vararg values:Any?):String=values.joinToString(""){value->val s=value?.toString();if(s==null)"-1:" else s.length.toString()+":"+s}
 @Composable internal fun DiscardDraftDialog(onKeep:()->Unit,onDiscard:()->Unit){
-    AlertDialog(onDismissRequest=onKeep,title={Text("Выйти без сохранения?")},text={Text("Изменения пока не сохранены.")},confirmButton={TextButton(onClick=onDiscard,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Не сохранять")}},dismissButton={Button(onClick=onKeep){Text("Продолжить редактирование")}})
+    AlertDialog(onDismissRequest=onKeep,title={Text("Выйти без сохранения?")},text={Text("Изменения пока не сохранены.")},confirmButton={TextButton(onClick=onDiscard,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("Не сохранять")}},dismissButton={Button(onClick=onKeep,modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Продолжить редактирование")}})
 }
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable internal fun MoveDateDialog(task:Task,today:LocalDate,onClose:()->Unit,onSave:(LocalDate)->Unit){
@@ -34,11 +34,12 @@ internal fun draftFingerprint(vararg values:Any?):String=values.joinToString("")
             val choices=listOf("Сегодня" to today,"Завтра" to today.plusDays(1),"Через неделю" to today.plusWeeks(1))
             choices.filter{it.second in DataBounds.earliest..DataBounds.latest}.forEach{(label,date)->FilterChip(selected=selected==date,onClick={selection=date.toString()},label={Text(label)})}
         }
-        OutlinedButton(onClick={picker=true},modifier=Modifier.fillMaxWidth()){Text("Выбрать дату")}
+        OutlinedButton(onClick={picker=true},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Выбрать дату")}
         Text("Новый срок: "+selected.format(format),style=MaterialTheme.typography.titleMedium)
+        if(selected==due)Text("Выбери дату, отличную от текущего срока.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
         if(selected<today)Text("Эта дата уже прошла. Дело будет просроченным.",color=MaterialTheme.colorScheme.error)
         Text("Поменяется только ближайший срок. Правило повторения сохранится.",style=MaterialTheme.typography.bodySmall)
-    }},confirmButton={Button(enabled=selected!=due,onClick={onSave(selected)}){Text("Перенести")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}})
+    }},confirmButton={Button(enabled=selected!=due,onClick={onSave(selected)},modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape,colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.tertiary,contentColor=MaterialTheme.colorScheme.onTertiary)){Text("Перенести")}},dismissButton={TextButton(onClick=onClose){Text("Отмена")}})
     if(picker){
         val state=rememberDatePickerState(initialSelectedDateMillis=selected.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),yearRange=1900..9999)
         DatePickerDialog(onDismissRequest={picker=false},confirmButton={TextButton(enabled=state.selectedDateMillis!=null,onClick={state.selectedDateMillis?.let{selection=Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()};picker=false}){Text("Выбрать")}},dismissButton={TextButton(onClick={picker=false}){Text("Отмена")}}){DatePicker(state)}

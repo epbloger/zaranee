@@ -65,12 +65,12 @@ import java.io.File
                 }
                 val uri=FileProvider.getUriForFile(context,context.packageName+".files",path)
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri,meta.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),"Открыть документ"))
-            }},modifier=Modifier.weight(1f)){Icon(Icons.Default.Description,null);Spacer(Modifier.width(8.dp));Text(file.name)}
+            }},modifier=Modifier.weight(1f)){Icon(Icons.Default.Description,null);Spacer(Modifier.width(UiSpacing.small));Text(file.name)}
             IconButton(enabled=!busy,onClick={deleteEpoch=Reminders.epoch(context);deleting=file}){Icon(Icons.Default.DeleteOutline,"Удалить файл "+file.name,tint=MaterialTheme.colorScheme.error)}
         }
     }
-    OutlinedButton(enabled=!busy&&!asset.archived&&total<AttachmentData.MAX_TOTAL,onClick={pick(AttachmentData.types.toTypedArray())},modifier=Modifier.fillMaxWidth()){Text("Прикрепить файл")}
+    OutlinedButton(enabled=!busy&&!asset.archived&&total<AttachmentData.MAX_TOTAL,onClick={pick(AttachmentData.types.toTypedArray())},modifier=(Modifier.fillMaxWidth()).heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Прикрепить файл")}
     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-    deleting?.let{file->AlertDialog(onDismissRequest={deleting=null},title={Text("Удалить файл?")},text={Text("Будет удалён только «"+file.name+"». Вещь, дела и история сохранятся.")},confirmButton={Button(onClick={deleting=null;action{Reminders.withDataLock{require(Reminders.epoch(context)==deleteEpoch);require(dao.deleteAttachment(file.id,asset.id))}}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)){Text("Удалить")}},dismissButton={TextButton(onClick={deleting=null}){Text("Отмена")}})}
+    deleting?.let{file->AlertDialog(onDismissRequest={deleting=null},title={Text("Удалить файл?")},text={Text("Будет удалён только «"+file.name+"». Вещь, дела и история сохранятся.")},confirmButton={Button(onClick={deleting=null;action{Reminders.withDataLock{require(Reminders.epoch(context)==deleteEpoch);require(dao.deleteAttachment(file.id,asset.id))}}},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError),modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Удалить")}},dismissButton={TextButton(onClick={deleting=null}){Text("Отмена")}})}
     error?.let{message->AlertDialog(onDismissRequest={error=null},title={Text("Не удалось выполнить действие")},text={Text(message)},confirmButton={TextButton(onClick={error=null}){Text("Понятно")}})}
 }

@@ -58,12 +58,12 @@ import ru.epbloger.zaranee.R
                 if(line.startsWith("## "))Text(line.removePrefix("## "),style=MaterialTheme.typography.titleMedium)
                 else Text(line,style=MaterialTheme.typography.bodyMedium)
             }
-        }},confirmButton={Button(onClick={document=null},modifier=Modifier.heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){Text("Закрыть")}})
+        }},confirmButton={Button(onClick={document=null},modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Закрыть")}})
     }
     if(error)AlertDialog(onDismissRequest={error=false},title={Text("Не удалось открыть ссылку")},text={Text("Проверь браузер или почтовое приложение. Контакт: helpmoorkis@yandex.ru")},confirmButton={TextButton(onClick={error=false}){Text("Понятно")}})
 }
 @Composable private fun AboutLink(title:String,icon:ImageVector,modifier:Modifier=Modifier,onClick:()->Unit){
-    OutlinedButton(onClick=onClick,modifier=modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=MaterialTheme.shapes.medium){
+    OutlinedButton(onClick=onClick,modifier=modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){
         Icon(icon,null);Spacer(Modifier.width(12.dp));Text(title,Modifier.weight(1f));Icon(Icons.Default.ChevronRight,null)
     }
 }
