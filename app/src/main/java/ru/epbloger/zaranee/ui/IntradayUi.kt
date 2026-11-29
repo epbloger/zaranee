@@ -56,7 +56,7 @@ internal fun intradayDisplayDate(task:Task,today:LocalDate,marks:List<Completion
                 Text(intradayTime(minute),style=MaterialTheme.typography.titleMedium)
                 Text(when(event.status){IntradaySchedule.Status.COMPLETED->"Выполнено";IntradaySchedule.Status.SKIPPED->"Пропущено";IntradaySchedule.Status.DUE->"Пора выполнить";IntradaySchedule.Status.MISSED->"Не выполнено";else->"Ожидает"},style=MaterialTheme.typography.bodySmall,color=if(event.status==IntradaySchedule.Status.DUE)MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if(enabled)TextButton(onClick={onMark?.invoke(minute,true)},modifier=Modifier.testTag("intraday-skip-"+minute)){Text("Пропустить")}
+            if(enabled)TextButton(onClick={onMark?.invoke(minute,true)},modifier=Modifier.heightIn(min=UiSpacing.touch).testTag("intraday-skip-"+minute),shape=UiSpacing.buttonShape,colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.tertiary)){Text("Пропустить")}
         }
     }
     if(task.paused)Text("На паузе",style=MaterialTheme.typography.bodySmall)

@@ -27,6 +27,7 @@ import ru.epbloger.zaranee.domain.TaskSearchIndex
 import ru.epbloger.zaranee.notifications.Reminders
 import ru.epbloger.zaranee.security.LockStore
 import ru.epbloger.zaranee.ui.ZaraneeTheme
+import ru.epbloger.zaranee.ui.UiSpacing
 
 class TaskWidgetConfiguration:ComponentActivity(){
     private var protected by mutableStateOf(true)
@@ -81,21 +82,21 @@ class TaskWidgetConfiguration:ComponentActivity(){
     val visible=remember(tasks,query,protected){
         if(protected)emptyList()else tasks.filter{!it.deleted&&!it.closed&&!it.paused&&TaskSearchIndex.normalize(it.title+" "+it.category).contains(TaskSearchIndex.normalize(query.trim()))}
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(UiSpacing.screen),verticalArrangement=Arrangement.spacedBy(UiSpacing.normal)){
         Text("Дело на рабочем столе",style=MaterialTheme.typography.headlineMedium)
         if(protected)Text("PIN-защита включена. Названия дел скрыты. Настройка отдельного виджета доступна без PIN-защиты.")
         else{
             Text("Выбери дело, чтобы видеть его ближайший срок или остаток по счётчику.")
             OutlinedTextField(query,{query=it.take(200)},label={Text("Поиск дел")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("widget-task-search"))
             if(visible.isEmpty())Text(if(tasks.isEmpty())"Сначала добавь дело в приложении." else "Нет подходящих активных дел.")
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(UiSpacing.small)){
                 items(visible,key={it.id}){t->
-                    OutlinedButton(enabled=!busy,onClick={onPick(t)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("widget-pick-"+t.id)){Text(t.title)}
+                    OutlinedButton(enabled=!busy,onClick={onPick(t)},modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch).testTag("widget-pick-"+t.id),shape=UiSpacing.buttonShape){Text(t.title)}
                 }
             }
             if(error)Text("Данные изменились. Открой настройку виджета заново.",color=MaterialTheme.colorScheme.error)
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        OutlinedButton(enabled=!busy,onClick=onCancel,modifier=Modifier.fillMaxWidth()){Text("Отмена")}
+        OutlinedButton(enabled=!busy,onClick=onCancel,modifier=Modifier.fillMaxWidth().heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text("Отмена")}
     }
 }

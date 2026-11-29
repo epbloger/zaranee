@@ -28,7 +28,7 @@ import java.time.format.DateTimeFormatter
         if(timed.isNotEmpty())Text("Отметки не позже назначенного времени: $onTime из "+timed.size)
         val progress=history.filter{it.goalAmount!=null}.groupBy{it.goalLabel}
         progress.forEach{(unit,rows)->Text("Добавлено: "+rows.sumOf{requireNotNull(it.goalAmount).toLong()}+" "+unit)}
-        TextButton(onClick={details=!details}){Text(if(details)"Скрыть активность" else "Активность за 14 дней")}
+        TextButton(onClick={details=!details},modifier=Modifier.heightIn(min=UiSpacing.touch),shape=UiSpacing.buttonShape){Text(if(details)"Скрыть активность" else "Активность за 14 дней")}
         if(details){
             val counts=history.groupingBy{it.completed}.eachCount()
             (13 downTo 0).toList().chunked(7).forEach{week->

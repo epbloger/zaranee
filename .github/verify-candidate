@@ -1,1 +1,1 @@
-Candidate 36: consistent spacing, button geometry and role colors, explicit field warnings; verify complete existing Android suite plus warning and geometry assertions.
+Candidate 37: complete widget dimensions and palette, occurrence action consistency; retain all candidate 36 regression checks.
