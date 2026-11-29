@@ -40,6 +40,7 @@ import ru.epbloger.zaranee.R
         Text("Юридическая информация",style=MaterialTheme.typography.titleLarge)
         Text("Документы доступны без интернета.",style=MaterialTheme.typography.bodySmall)
         docs.forEach{(id,title,icon)->AboutLink(title,icon,Modifier.testTag("legal-"+id)){document=id}}
+        AboutLink("Документы на сайте",Icons.Default.Language){open("https://epbloger.github.io/zaranee/privacy.html")}
         HorizontalDivider()
         Text("Поддержка",style=MaterialTheme.typography.titleLarge)
         AboutLink("Написать разработчику",Icons.Default.Email){open("mailto:helpmoorkis@yandex.ru")}

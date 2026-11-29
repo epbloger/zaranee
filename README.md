@@ -18,7 +18,7 @@
 
 ## Помощь
 
-[Как пользоваться](docs/help.html) · [Политика конфиденциальности](docs/privacy.html)
+[Как пользоваться](docs/help.html) · [Политика конфиденциальности](docs/privacy.html) · [Условия использования](docs/terms.html) · [Реклама](docs/ads.html) · [Разработчик](docs/developer.html)
 
 Поддержка: helpmoorkis@yandex.ru
 
