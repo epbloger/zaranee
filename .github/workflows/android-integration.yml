@@ -1,0 +1,124 @@
+name: Android integration
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/android-integration.yml'
+      - '.github/verify-candidate'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zaranee-android-integration
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          if [[ ! -f "$SDK/platforms/android-36/android.jar" || ! -x "$SDK/build-tools/35.0.0/aapt2" ]]; then
+            manager="$(command -v sdkmanager || true)"
+            if [[ -z "$manager" ]]; then manager="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"; fi
+            test -x "$manager"
+            "$manager" --sdk_root="$SDK" 'platforms;android-36' 'build-tools;35.0.0'
+          fi
+      - name: Compile and run unit tests
+        id: compile
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+      - name: Verify committed Room schemas
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- app/schemas
+          test -z "$(git ls-files --others --exclude-standard app/schemas)"
+      - name: Verify advertising and privacy
+        shell: bash
+        run: |
+          set -euo pipefail
+          debug="$(find app/build/generated/source/buildConfig/debug -name BuildConfig.java -print -quit)"
+          release="$(find app/build/generated/source/buildConfig/release -name BuildConfig.java -print -quit)"
+          grep -F 'YANDEX_BANNER_ID = "demo-banner-yandex";' "$debug"
+          grep -F 'YANDEX_BANNER_ID = "R-M-20526394-1";' "$release"
+          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/permissions.txt"
+            if grep -E 'permission\.(AD_ID|ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION|READ_CONTACTS|READ_SMS|RECORD_AUDIO)' "$RUNNER_TEMP/permissions.txt"; then exit 1; fi
+          done
+      - name: Enable hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android instrumentation (API 26)
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 26
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash .github/run-device-checks.sh 26
+      - name: Android instrumentation (API 33)
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash .github/run-device-checks.sh 33
+      - name: Android instrumentation (API 36)
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash .github/run-device-checks.sh 36
+      - name: Lint
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: ./gradlew --no-daemon :app:lintDebug
+      - name: Test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-integration-reports
+          path: |
+            app/build/test-results/
+            app/build/outputs/androidTest-results/
+            app/build/reports/
+            app/schemas/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Export Room schema
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: zaranee-room-schema
+          path: app/schemas/ru.epbloger.zaranee.data.ZaraneeDb/*.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verified debug candidate
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zaranee-debug-candidate
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

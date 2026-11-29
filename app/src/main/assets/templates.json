@@ -1,0 +1,1602 @@
+[
+  {
+    "id": "1-1",
+    "title": "Сменить постельное бельё",
+    "category": "Дом и уборка",
+    "days": 7,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "1-2",
+    "title": "Протереть пыль",
+    "category": "Дом и уборка",
+    "days": 7,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "1-3",
+    "title": "Пропылесосить пол",
+    "category": "Дом и уборка",
+    "days": 3,
+    "minutes": 20,
+    "review": false
+  },
+  {
+    "id": "1-4",
+    "title": "Вымыть пол",
+    "category": "Дом и уборка",
+    "days": 7,
+    "minutes": 25,
+    "review": false
+  },
+  {
+    "id": "1-5",
+    "title": "Протереть зеркала",
+    "category": "Дом и уборка",
+    "days": 7,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "1-6",
+    "title": "Убрать кухонные поверхности",
+    "category": "Дом и уборка",
+    "days": 1,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "1-7",
+    "title": "Помыть раковину",
+    "category": "Дом и уборка",
+    "days": 3,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "1-8",
+    "title": "Почистить плиту",
+    "category": "Дом и уборка",
+    "days": 7,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "1-9",
+    "title": "Разобрать холодильник",
+    "category": "Дом и уборка",
+    "days": 14,
+    "minutes": 20,
+    "review": false
+  },
+  {
+    "id": "1-10",
+    "title": "Протереть дверные ручки",
+    "category": "Дом и уборка",
+    "days": 7,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "1-11",
+    "title": "Помыть ванну",
+    "category": "Дом и уборка",
+    "days": 7,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "1-12",
+    "title": "Почистить душ",
+    "category": "Дом и уборка",
+    "days": 7,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "1-13",
+    "title": "Почистить унитаз",
+    "category": "Дом и уборка",
+    "days": 7,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "1-14",
+    "title": "Постирать полотенца",
+    "category": "Дом и уборка",
+    "days": 7,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "1-15",
+    "title": "Протереть подоконники",
+    "category": "Дом и уборка",
+    "days": 14,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "1-16",
+    "title": "Разобрать прихожую",
+    "category": "Дом и уборка",
+    "days": 7,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "1-17",
+    "title": "Очистить мусорное ведро",
+    "category": "Дом и уборка",
+    "days": 7,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "1-18",
+    "title": "Разобрать шкаф",
+    "category": "Дом и уборка",
+    "days": 90,
+    "minutes": 40,
+    "review": false
+  },
+  {
+    "id": "1-19",
+    "title": "Протереть плинтусы",
+    "category": "Дом и уборка",
+    "days": 30,
+    "minutes": 20,
+    "review": false
+  },
+  {
+    "id": "1-20",
+    "title": "Помыть окна",
+    "category": "Дом и уборка",
+    "days": 90,
+    "minutes": 60,
+    "review": false
+  },
+  {
+    "id": "2-1",
+    "title": "Проверить давление в шинах",
+    "category": "Автомобиль",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "2-2",
+    "title": "Проверить уровень масла",
+    "category": "Автомобиль",
+    "days": 14,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "2-3",
+    "title": "Проверить уровень омывайки",
+    "category": "Автомобиль",
+    "days": 14,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "2-4",
+    "title": "Проверить свет фар",
+    "category": "Автомобиль",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "2-5",
+    "title": "Проверить состояние щёток",
+    "category": "Автомобиль",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "2-6",
+    "title": "Проверить протектор шин",
+    "category": "Автомобиль",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "2-7",
+    "title": "Очистить салон",
+    "category": "Автомобиль",
+    "days": 14,
+    "minutes": 30,
+    "review": true
+  },
+  {
+    "id": "2-8",
+    "title": "Помыть автомобиль",
+    "category": "Автомобиль",
+    "days": 14,
+    "minutes": 30,
+    "review": true
+  },
+  {
+    "id": "2-9",
+    "title": "Разобрать багажник",
+    "category": "Автомобиль",
+    "days": 30,
+    "minutes": 20,
+    "review": true
+  },
+  {
+    "id": "2-10",
+    "title": "Проверить аптечку",
+    "category": "Автомобиль",
+    "days": 90,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "2-11",
+    "title": "Проверить огнетушитель",
+    "category": "Автомобиль",
+    "days": 90,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "2-12",
+    "title": "Проверить запасное колесо",
+    "category": "Автомобиль",
+    "days": 90,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "2-13",
+    "title": "Осмотреть кузов",
+    "category": "Автомобиль",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "2-14",
+    "title": "Записать пробег",
+    "category": "Автомобиль",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "2-15",
+    "title": "Проверить срок ОСАГО",
+    "category": "Автомобиль",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "2-16",
+    "title": "Проверить документы автомобиля",
+    "category": "Автомобиль",
+    "days": 90,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "2-17",
+    "title": "Запланировать ТО по регламенту",
+    "category": "Автомобиль",
+    "days": null,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "2-18",
+    "title": "Запланировать сезонную смену шин",
+    "category": "Автомобиль",
+    "days": null,
+    "minutes": 15,
+    "review": true
+  },
+  {
+    "id": "2-19",
+    "title": "Проверить историю обслуживания",
+    "category": "Автомобиль",
+    "days": 90,
+    "minutes": 15,
+    "review": true
+  },
+  {
+    "id": "2-20",
+    "title": "Проверить состояние аккумулятора",
+    "category": "Автомобиль",
+    "days": null,
+    "minutes": 15,
+    "review": true
+  },
+  {
+    "id": "3-1",
+    "title": "Очистить контейнер пылесоса",
+    "category": "Бытовая техника",
+    "days": 7,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "3-2",
+    "title": "Очистить щётку пылесоса",
+    "category": "Бытовая техника",
+    "days": 14,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "3-3",
+    "title": "Проверить фильтр пылесоса",
+    "category": "Бытовая техника",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "3-4",
+    "title": "Проверить фильтр воды",
+    "category": "Бытовая техника",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "3-5",
+    "title": "Очистить фильтр посудомоечной машины",
+    "category": "Бытовая техника",
+    "days": 14,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "3-6",
+    "title": "Протереть уплотнитель холодильника",
+    "category": "Бытовая техника",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "3-7",
+    "title": "Проверить температуру холодильника",
+    "category": "Бытовая техника",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "3-8",
+    "title": "Очистить микроволновку",
+    "category": "Бытовая техника",
+    "days": 14,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "3-9",
+    "title": "Очистить духовку",
+    "category": "Бытовая техника",
+    "days": 30,
+    "minutes": 30,
+    "review": true
+  },
+  {
+    "id": "3-10",
+    "title": "Проверить фильтр вытяжки",
+    "category": "Бытовая техника",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "3-11",
+    "title": "Очистить дозатор стиральной машины",
+    "category": "Бытовая техника",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "3-12",
+    "title": "Осмотреть шланги стиральной машины",
+    "category": "Бытовая техника",
+    "days": 90,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "3-13",
+    "title": "Проверить фильтр сушильной машины",
+    "category": "Бытовая техника",
+    "days": 7,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "3-14",
+    "title": "Очистить поддон кофемашины",
+    "category": "Бытовая техника",
+    "days": 7,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "3-15",
+    "title": "Проверить необходимость декальцинации",
+    "category": "Бытовая техника",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "3-16",
+    "title": "Проверить фильтр увлажнителя",
+    "category": "Бытовая техника",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "3-17",
+    "title": "Очистить резервуар увлажнителя",
+    "category": "Бытовая техника",
+    "days": null,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "3-18",
+    "title": "Проверить фильтр кондиционера",
+    "category": "Бытовая техника",
+    "days": null,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "3-19",
+    "title": "Проверить гарантию техники",
+    "category": "Бытовая техника",
+    "days": 90,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "3-20",
+    "title": "Обновить список расходников",
+    "category": "Бытовая техника",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "4-1",
+    "title": "Вымыть миски",
+    "category": "Питомцы",
+    "days": 1,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "4-2",
+    "title": "Обновить воду",
+    "category": "Питомцы",
+    "days": 1,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "4-3",
+    "title": "Проверить запас корма",
+    "category": "Питомцы",
+    "days": 7,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "4-4",
+    "title": "Проверить запас наполнителя",
+    "category": "Питомцы",
+    "days": 7,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "4-5",
+    "title": "Убрать место отдыха питомца",
+    "category": "Питомцы",
+    "days": 7,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "4-6",
+    "title": "Постирать подстилку",
+    "category": "Питомцы",
+    "days": 14,
+    "minutes": 15,
+    "review": true
+  },
+  {
+    "id": "4-7",
+    "title": "Осмотреть игрушки питомца",
+    "category": "Питомцы",
+    "days": 14,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "4-8",
+    "title": "Проверить состояние поводка",
+    "category": "Питомцы",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "4-9",
+    "title": "Проверить состояние переноски",
+    "category": "Питомцы",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "4-10",
+    "title": "Очистить переноску",
+    "category": "Питомцы",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "4-11",
+    "title": "Проверить адресник",
+    "category": "Питомцы",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "4-12",
+    "title": "Проверить запас пакетов",
+    "category": "Питомцы",
+    "days": 7,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "4-13",
+    "title": "Вымыть коврик под мисками",
+    "category": "Питомцы",
+    "days": 7,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "4-14",
+    "title": "Записать вес питомца",
+    "category": "Питомцы",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "4-15",
+    "title": "Проверить ветеринарные документы",
+    "category": "Питомцы",
+    "days": 90,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "4-16",
+    "title": "Уточнить график вакцинации у врача",
+    "category": "Питомцы",
+    "days": null,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "4-17",
+    "title": "Уточнить график профилактики у врача",
+    "category": "Питомцы",
+    "days": null,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "4-18",
+    "title": "Запланировать осмотр у ветеринара",
+    "category": "Питомцы",
+    "days": null,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "4-19",
+    "title": "Проверить аквариумное оборудование",
+    "category": "Питомцы",
+    "days": 7,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "4-20",
+    "title": "Проверить состояние клетки",
+    "category": "Питомцы",
+    "days": 7,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "5-1",
+    "title": "Проверить влажность грунта",
+    "category": "Растения",
+    "days": 3,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-2",
+    "title": "Проверить состояние листьев",
+    "category": "Растения",
+    "days": 7,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-3",
+    "title": "Протереть листья",
+    "category": "Растения",
+    "days": 14,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "5-4",
+    "title": "Осмотреть растения на вредителей",
+    "category": "Растения",
+    "days": 7,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "5-5",
+    "title": "Проверить дренаж горшков",
+    "category": "Растения",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "5-6",
+    "title": "Проверить освещение растений",
+    "category": "Растения",
+    "days": 14,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-7",
+    "title": "Повернуть горшки к свету",
+    "category": "Растения",
+    "days": 14,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-8",
+    "title": "Убрать опавшие листья",
+    "category": "Растения",
+    "days": 7,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-9",
+    "title": "Проверить необходимость пересадки",
+    "category": "Растения",
+    "days": 90,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "5-10",
+    "title": "Проверить запас грунта",
+    "category": "Растения",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-11",
+    "title": "Проверить запас удобрений",
+    "category": "Растения",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-12",
+    "title": "Очистить поддоны",
+    "category": "Растения",
+    "days": 14,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "5-13",
+    "title": "Проверить состояние опор",
+    "category": "Растения",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-14",
+    "title": "Проверить этикетки растений",
+    "category": "Растения",
+    "days": 90,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-15",
+    "title": "Записать рост растения",
+    "category": "Растения",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-16",
+    "title": "Сфотографировать растение",
+    "category": "Растения",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-17",
+    "title": "Запланировать полив по виду растения",
+    "category": "Растения",
+    "days": null,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-18",
+    "title": "Уточнить режим подкормки",
+    "category": "Растения",
+    "days": null,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "5-19",
+    "title": "Проверить влажность воздуха",
+    "category": "Растения",
+    "days": 7,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "5-20",
+    "title": "Очистить место с растениями",
+    "category": "Растения",
+    "days": 7,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "6-1",
+    "title": "Разобрать рабочий стол",
+    "category": "Личные дела",
+    "days": 7,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "6-2",
+    "title": "Постирать спортивную одежду",
+    "category": "Личные дела",
+    "days": 7,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "6-3",
+    "title": "Проверить запас средств ухода",
+    "category": "Личные дела",
+    "days": 14,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "6-4",
+    "title": "Почистить обувь",
+    "category": "Личные дела",
+    "days": 7,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "6-5",
+    "title": "Разобрать сумку",
+    "category": "Личные дела",
+    "days": 7,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "6-6",
+    "title": "Постирать домашнюю одежду",
+    "category": "Личные дела",
+    "days": 7,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "6-7",
+    "title": "Проверить состояние обуви",
+    "category": "Личные дела",
+    "days": 30,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "6-8",
+    "title": "Разобрать косметичку",
+    "category": "Личные дела",
+    "days": 30,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "6-9",
+    "title": "Проверить сроки годности косметики",
+    "category": "Личные дела",
+    "days": 90,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "6-10",
+    "title": "Записаться на стрижку",
+    "category": "Личные дела",
+    "days": null,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "6-11",
+    "title": "Обновить список личных дел",
+    "category": "Личные дела",
+    "days": 7,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "6-12",
+    "title": "Проверить гардероб на сезон",
+    "category": "Личные дела",
+    "days": 90,
+    "minutes": 30,
+    "review": false
+  },
+  {
+    "id": "6-13",
+    "title": "Проверить запас бытовых расходников",
+    "category": "Личные дела",
+    "days": 14,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "6-14",
+    "title": "Очистить очки и футляр",
+    "category": "Личные дела",
+    "days": 7,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "6-15",
+    "title": "Проверить состояние рюкзака",
+    "category": "Личные дела",
+    "days": 30,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "6-16",
+    "title": "Почистить расческу",
+    "category": "Личные дела",
+    "days": 14,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "6-17",
+    "title": "Проверить список покупок",
+    "category": "Личные дела",
+    "days": 7,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "6-18",
+    "title": "Подготовить вещи на завтра",
+    "category": "Личные дела",
+    "days": 1,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "6-19",
+    "title": "Разобрать заметки",
+    "category": "Личные дела",
+    "days": 14,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "6-20",
+    "title": "Проверить планы на неделю",
+    "category": "Личные дела",
+    "days": 7,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "7-1",
+    "title": "Осмотреть садовый инвентарь",
+    "category": "Дача и сад",
+    "days": 30,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "7-2",
+    "title": "Очистить садовый инструмент",
+    "category": "Дача и сад",
+    "days": 14,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "7-3",
+    "title": "Проверить состояние шланга",
+    "category": "Дача и сад",
+    "days": 14,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "7-4",
+    "title": "Проверить запас семян",
+    "category": "Дача и сад",
+    "days": 30,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "7-5",
+    "title": "Осмотреть теплицу",
+    "category": "Дача и сад",
+    "days": 14,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "7-6",
+    "title": "Проверить состояние дорожек",
+    "category": "Дача и сад",
+    "days": 30,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "7-7",
+    "title": "Убрать мусор на участке",
+    "category": "Дача и сад",
+    "days": 7,
+    "minutes": 20,
+    "review": false
+  },
+  {
+    "id": "7-8",
+    "title": "Проверить компост",
+    "category": "Дача и сад",
+    "days": 14,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "7-9",
+    "title": "Проверить состояние забора",
+    "category": "Дача и сад",
+    "days": 90,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "7-10",
+    "title": "Проверить замки и петли",
+    "category": "Дача и сад",
+    "days": 90,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "7-11",
+    "title": "Разобрать садовый сарай",
+    "category": "Дача и сад",
+    "days": 90,
+    "minutes": 40,
+    "review": false
+  },
+  {
+    "id": "7-12",
+    "title": "Осмотреть водостоки",
+    "category": "Дача и сад",
+    "days": 90,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "7-13",
+    "title": "Проверить садовое освещение",
+    "category": "Дача и сад",
+    "days": 30,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "7-14",
+    "title": "Проверить запас перчаток",
+    "category": "Дача и сад",
+    "days": 30,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "7-15",
+    "title": "Подготовить сад к сезону",
+    "category": "Дача и сад",
+    "days": null,
+    "minutes": 30,
+    "review": false
+  },
+  {
+    "id": "7-16",
+    "title": "Проверить готовность участка к зиме",
+    "category": "Дача и сад",
+    "days": null,
+    "minutes": 30,
+    "review": false
+  },
+  {
+    "id": "7-17",
+    "title": "Записать показания дачных счётчиков",
+    "category": "Дача и сад",
+    "days": 30,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "7-18",
+    "title": "Проверить состояние садовой мебели",
+    "category": "Дача и сад",
+    "days": 30,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "7-19",
+    "title": "Проверить состояние укрытий",
+    "category": "Дача и сад",
+    "days": 30,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "7-20",
+    "title": "Проверить календарь посадок",
+    "category": "Дача и сад",
+    "days": null,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "8-1",
+    "title": "Проверить срок действия паспорта",
+    "category": "Документы",
+    "days": 90,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "8-2",
+    "title": "Проверить срок водительского удостоверения",
+    "category": "Документы",
+    "days": 90,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "8-3",
+    "title": "Проверить срок загранпаспорта",
+    "category": "Документы",
+    "days": 90,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "8-4",
+    "title": "Проверить срок страхового полиса",
+    "category": "Документы",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "8-5",
+    "title": "Проверить срок договора аренды",
+    "category": "Документы",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "8-6",
+    "title": "Проверить срок банковской карты",
+    "category": "Документы",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "8-7",
+    "title": "Разобрать бумажные документы",
+    "category": "Документы",
+    "days": 90,
+    "minutes": 30,
+    "review": true
+  },
+  {
+    "id": "8-8",
+    "title": "Сохранить новый чек",
+    "category": "Документы",
+    "days": null,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "8-9",
+    "title": "Сохранить гарантийный талон",
+    "category": "Документы",
+    "days": null,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "8-10",
+    "title": "Проверить сроки гарантий",
+    "category": "Документы",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "8-11",
+    "title": "Проверить данные для связи",
+    "category": "Документы",
+    "days": 90,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "8-12",
+    "title": "Обновить список документов",
+    "category": "Документы",
+    "days": 90,
+    "minutes": 15,
+    "review": true
+  },
+  {
+    "id": "8-13",
+    "title": "Проверить срок доверенности",
+    "category": "Документы",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "8-14",
+    "title": "Проверить срок абонемента",
+    "category": "Документы",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "8-15",
+    "title": "Проверить дату окончания подписки",
+    "category": "Документы",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "8-16",
+    "title": "Проверить договор обслуживания",
+    "category": "Документы",
+    "days": 90,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "8-17",
+    "title": "Разобрать квитанции",
+    "category": "Документы",
+    "days": 30,
+    "minutes": 15,
+    "review": true
+  },
+  {
+    "id": "8-18",
+    "title": "Проверить срок хранения документов",
+    "category": "Документы",
+    "days": 90,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "8-19",
+    "title": "Сделать резервную копию важных документов",
+    "category": "Документы",
+    "days": 30,
+    "minutes": 15,
+    "review": true
+  },
+  {
+    "id": "8-20",
+    "title": "Подготовить документы к поездке",
+    "category": "Документы",
+    "days": null,
+    "minutes": 20,
+    "review": true
+  },
+  {
+    "id": "9-1",
+    "title": "Сделать резервную копию телефона",
+    "category": "Электроника",
+    "days": 30,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "9-2",
+    "title": "Сделать резервную копию компьютера",
+    "category": "Электроника",
+    "days": 30,
+    "minutes": 20,
+    "review": false
+  },
+  {
+    "id": "9-3",
+    "title": "Проверить свободное место телефона",
+    "category": "Электроника",
+    "days": 14,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "9-4",
+    "title": "Проверить свободное место компьютера",
+    "category": "Электроника",
+    "days": 14,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "9-5",
+    "title": "Очистить клавиатуру",
+    "category": "Электроника",
+    "days": 14,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "9-6",
+    "title": "Протереть монитор",
+    "category": "Электроника",
+    "days": 14,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "9-7",
+    "title": "Проверить кабели зарядки",
+    "category": "Электроника",
+    "days": 30,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "9-8",
+    "title": "Проверить обновления приложений",
+    "category": "Электроника",
+    "days": 14,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "9-9",
+    "title": "Проверить системные обновления",
+    "category": "Электроника",
+    "days": 30,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "9-10",
+    "title": "Проверить состояние внешнего диска",
+    "category": "Электроника",
+    "days": 90,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "9-11",
+    "title": "Разобрать загрузки",
+    "category": "Электроника",
+    "days": 30,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "9-12",
+    "title": "Разобрать фотографии",
+    "category": "Электроника",
+    "days": 30,
+    "minutes": 20,
+    "review": false
+  },
+  {
+    "id": "9-13",
+    "title": "Проверить список резервных копий",
+    "category": "Электроника",
+    "days": 30,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "9-14",
+    "title": "Проверить запас батареек",
+    "category": "Электроника",
+    "days": 30,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "9-15",
+    "title": "Проверить настройки приватности",
+    "category": "Электроника",
+    "days": 90,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "9-16",
+    "title": "Проверить разрешения приложений",
+    "category": "Электроника",
+    "days": 90,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "9-17",
+    "title": "Проверить настройки двухфакторной защиты",
+    "category": "Электроника",
+    "days": 90,
+    "minutes": 15,
+    "review": false
+  },
+  {
+    "id": "9-18",
+    "title": "Проверить доступность резервных кодов",
+    "category": "Электроника",
+    "days": 90,
+    "minutes": 10,
+    "review": false
+  },
+  {
+    "id": "9-19",
+    "title": "Проверить состояние пауэрбанка",
+    "category": "Электроника",
+    "days": 30,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "9-20",
+    "title": "Проверить гарантию электроники",
+    "category": "Электроника",
+    "days": 90,
+    "minutes": 5,
+    "review": false
+  },
+  {
+    "id": "10-1",
+    "title": "Проверить счёт за интернет",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "10-2",
+    "title": "Проверить счёт за мобильную связь",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "10-3",
+    "title": "Проверить коммунальные начисления",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "10-4",
+    "title": "Передать показания воды",
+    "category": "Платежи",
+    "days": null,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "10-5",
+    "title": "Передать показания электричества",
+    "category": "Платежи",
+    "days": null,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "10-6",
+    "title": "Проверить дату оплаты аренды",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "10-7",
+    "title": "Проверить дату платежа по кредиту",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "10-8",
+    "title": "Проверить дату платежа по ипотеке",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "10-9",
+    "title": "Проверить платные подписки",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "10-10",
+    "title": "Проверить автоматические платежи",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "10-11",
+    "title": "Проверить срок оплаты страховки",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "10-12",
+    "title": "Проверить налоговые уведомления",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "10-13",
+    "title": "Проверить предстоящие крупные расходы",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "10-14",
+    "title": "Сверить оплаченные счета",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "10-15",
+    "title": "Проверить остаток на транспортной карте",
+    "category": "Платежи",
+    "days": 7,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "10-16",
+    "title": "Проверить срок абонемента в спортзал",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "10-17",
+    "title": "Проверить стоимость услуг связи",
+    "category": "Платежи",
+    "days": 90,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "10-18",
+    "title": "Проверить платежи за парковку",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 5,
+    "review": true
+  },
+  {
+    "id": "10-19",
+    "title": "Проверить обязательные платежи недели",
+    "category": "Платежи",
+    "days": 7,
+    "minutes": 10,
+    "review": true
+  },
+  {
+    "id": "10-20",
+    "title": "Подготовить список счетов на месяц",
+    "category": "Платежи",
+    "days": 30,
+    "minutes": 15,
+    "review": true
+  }
+]
